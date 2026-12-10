@@ -17,7 +17,7 @@ O instalador ainda não tem assinatura digital, então o Windows pode mostrar o 
 
 ## O que tem
 
-- Visual Windows 95 (ou DOS, no modo escuro), janelas soltas, árvore de canais e abas, igual o mIRC.
+- Visual Retrô (ou terminal, no modo escuro), janelas soltas, árvore de canais e abas, inspirado no mIRC dos anos 90.
 - Conecta no SATIRISMO.ORG sozinho e em redes brasileiras e portuguesas (BrasIRC, VirtuaLife, PTnet...) com um clique.
 - Mostra o que rolou no canal antes de você entrar.
 - Ausente com apelido (`Fulano|cagando`, ou o que você inventar), `/np` do que está tocando, macros, personagens do Satirismo, `/som`.
