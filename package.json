@@ -1,0 +1,76 @@
+{
+  "name": "satirirc",
+  "productName": "SatirIRC",
+  "version": "0.1.6-beta",
+  "versaoExibida": "0.1f",
+  "description": "Cliente de IRC do Satirismo: abre, conecta e pronto. Igual os scripts de mIRC de 1997, só que sem vírus.",
+  "main": "main.js",
+  "author": "Satirismo",
+  "license": "GPL-3.0-only",
+  "homepage": "https://satirismo.org",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zaro-me/satirirc.git"
+  },
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "teste": "node teste/servidor-falso.js",
+    "dist": "electron-builder --win",
+    "dist:mac": "python build/montar-mac.py",
+    "versao": "node build/nova-versao.js"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "org.satirismo.satirirc",
+    "productName": "SatirIRC",
+    "files": [
+      "main.js",
+      "atualizador.js",
+      "preload.js",
+      "tocando-agora.ps1",
+      "ui/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "tocando-agora.ps1",
+        "to": "tocando-agora.ps1"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "SatirIRC",
+      "artifactName": "SatirIRC-Instalar-0.1f.${ext}"
+    },
+    "portable": {
+      "artifactName": "SatirIRC-Portatil-0.1f.${ext}"
+    },
+    "compression": "maximum",
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ]
+  }
+}

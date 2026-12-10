@@ -1,0 +1,2 @@
+- Mac: a hora das mensagens não fica mais 1 hora atrasada (o app agora pergunta o fuso pro próprio Mac). Valeu, gbmetzner!
+- (De carona, o que veio na 0.1e) Ao entrar num canal aparecem as últimas 10 mensagens de antes de você chegar. Dá pra trocar em Opções → Aparência → Canais.

@@ -1,0 +1,2 @@
+- Entrou no canal e não viu nada? Agora aparecem as últimas 10 mensagens de antes de você chegar (dá pra trocar em Opções → Aparência → Canais: nada, 10, 25, 50 ou 100). Pedido do primeiro feedback!
+- Caiu e voltou: aparece o que rolou enquanto você estava fora.

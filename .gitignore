@@ -1,0 +1,9 @@
+node_modules/
+dist/
+# fotos que os roteiros de teste tiram
+fotos-*/
+# sons de teste soltos (os do app ficam em ui/sons)
+/sons/
+*.log
+.DS_Store
+Thumbs.db

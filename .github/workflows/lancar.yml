@@ -1,0 +1,86 @@
+# Lança uma versão do SatirIRC: git tag v0.1g && git push origin v0.1g
+# O GitHub gera Windows (instalador + portátil) e Mac (Apple Silicon + Intel) a partir do código
+# e publica tudo em Releases, com as novidades e o SHA-256 de cada arquivo.
+# Na VM: sudo bash update-baixar.sh v0.1g   (ela baixa daqui, sem upload)
+name: Lançar versão
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  lancar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Conferir a versão
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').versaoExibida")
+          if [ "v$V" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::A tag é $GITHUB_REF_NAME, mas o package.json diz $V. Rode npm run versao -- X antes."
+            exit 1
+          fi
+          if [ ! -s "novidades/SatirIRC-novidades-$V.txt" ]; then
+            echo "::error::Falta novidades/SatirIRC-novidades-$V.txt (o que mudou nesta versão)."
+            exit 1
+          fi
+          echo "V=$V" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Windows (instalador + portátil)
+        run: npx electron-builder --win --publish never
+
+      - name: Mac (Apple Silicon + Intel)
+        shell: bash
+        run: |
+          python -m pip install --quiet pillow
+          E=$(node -p "require('./node_modules/electron/package.json').version")
+          mkdir -p cache-mac
+          for a in arm64 x64; do
+            curl -fsSL -o "cache-mac/electron-v$E-darwin-$a.zip" "https://github.com/electron/electron/releases/download/v$E/electron-v$E-darwin-$a.zip"
+          done
+          SATIRIRC_CACHE_MAC="$(cygpath -w "$PWD/cache-mac")" python build/montar-mac.py
+
+      - name: Publicar em Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "novidades/SatirIRC-novidades-$V.txt" dist/
+          cd dist
+          ARQS="SatirIRC-Instalar-$V.exe SatirIRC-Portatil-$V.exe SatirIRC-Mac-AppleSilicon-$V.zip SatirIRC-Mac-Intel-$V.zip"
+          for f in $ARQS; do [ -f "$f" ] || { echo "::error::não saiu o $f"; exit 1; }; done
+          {
+            echo "## O que mudou"
+            echo
+            cat "SatirIRC-novidades-$V.txt"
+            echo
+            echo "## Qual baixar"
+            echo
+            echo "- **Windows:** \`SatirIRC-Instalar-$V.exe\` (ou o \`Portatil\`, que roda sem instalar)."
+            echo "- **Mac com chip M1, M2, M3...:** \`SatirIRC-Mac-AppleSilicon-$V.zip\`. **Mac Intel:** \`SatirIRC-Mac-Intel-$V.zip\`. Leia o LEIA-ME que vem dentro do zip."
+            echo
+            echo "Quem já tem o SatirIRC 0.1c ou mais novo recebe o aviso sozinho."
+            echo
+            echo "## SHA-256 (confira no [VirusTotal](https://www.virustotal.com))"
+            echo
+            echo "| Arquivo | SHA-256 |"
+            echo "|---|---|"
+            for f in $ARQS; do echo "| $f | \`$(sha256sum "$f" | cut -d' ' -f1)\` |"; done
+          } > ../notas.md
+          gh release create "$GITHUB_REF_NAME" $ARQS "SatirIRC-novidades-$V.txt" --title "SatirIRC $V" --notes-file ../notas.md

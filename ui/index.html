@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; media-src 'self' blob:; connect-src 'self' wss://segredo.satirismo.org">
+<title>SatirIRC</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body data-modo="claro">
+  <div id="app">
+    <nav id="menus" role="menubar">
+      <img id="mini-logo" src="logo.png" alt="">
+    </nav>
+    <div id="ferramentas" role="toolbar"></div>
+    <div id="abas" role="tablist"></div>
+    <div id="meio">
+      <aside id="arvore" aria-label="Redes e janelas"><ul id="lista-arvore"></ul></aside>
+      <main id="area">
+        <div id="mesa">
+          <div id="area-vazia"><div class="vazio-icone">&#9645;</div><div>Nenhuma janela aberta.</div><div class="dica">Clique numa conversa na árvore ou nas abas, ou arraste ela pra cá.</div></div>
+        </div>
+        <div id="minimizadas"></div>
+      </main>
+    </div>
+    <footer id="barra-status">
+      <span id="st-conexao" class="campo-st"></span>
+      <span id="st-conta" class="campo-st"></span>
+      <span id="st-ausente" class="campo-st"></span>
+      <span id="st-hora" class="campo-st"></span>
+    </footer>
+  </div>
+
+  <div id="fundo-modal" hidden></div>
+  <div id="menu-flutuante" hidden></div>
+  <div id="avisos"></div>
+
+  <script src="irc.js"></script>
+  <script src="macros.js"></script>
+  <script src="personagens.js"></script>
+  <script src="som.js"></script>
+  <script src="p2p.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

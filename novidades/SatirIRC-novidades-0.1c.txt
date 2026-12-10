@@ -1,0 +1,3 @@
+- Atualizador: o SatirIRC avisa quando sai versão nova. Você escolhe: atualizar agora, depois ou pular aquela versão. Ajuda → Procurar versão nova faz na mão.
+- Bandeja: o X manda o app pro bonequinho perto do relógio e continua conectado. Recado com o app escondido acende uma bolinha vermelha. Sair de verdade: Arquivo → Sair. Desliga em Opções → Aparência.
+- Esta é a última vez que você precisa baixar na mão. Daqui pra frente ele se vira sozinho.

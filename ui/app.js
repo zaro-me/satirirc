@@ -1,0 +1,3781 @@
+// SatirIRC: a tela. Liga o motor de IRC (irc.js) às janelas, menus, pop-ups e bobeiras.
+// Organização: utilidades → redes e janelas (buffers) → painéis → desenho → menus →
+// diálogos → eventos de IRC → comandos → partida.
+'use strict';
+
+(function () {
+  const { ClienteIRC, minusculo, transporteElectron, transporteWebSocket } = window.SatirIRC;
+  const M = window.SatirMacros;
+  const PERS = window.SatirPersonagens;
+  const SOM = window.SatirSom;
+  const P = window.ponte || null;
+
+  const VERSAO_APP = (window.ponte && window.ponte.versao) || '0.1b';
+  const MAX_LINHAS = 1500;
+  // Acento e Ç valem (o Satirismo usa casemapping precis). Rede só-ASCII recusa com 432.
+  const NICK_VALIDO = /^[\p{L}\[\]\\`_^{|}][\p{L}\p{M}\p{N}\[\]\\`_^{|}\-]{0,31}$/u;
+
+  // ---------------------------------------------------------------- redes conhecidas
+  // O Satirismo é o padrão. As outras estavam no ar em dez/2026 (testadas uma a uma).
+  const REDES_CONHECIDAS = [
+    { id: 'satirismo', nome: 'SATIRISMO.ORG', host: 'irc.satirismo.org', porta: 6697, tls: true, padrao: true, ergo: true,
+      desc: 'A casa. Onde o Satirzinho mora.', canais: ['#SATIRISMO.ORG'] },
+    { id: 'brasirc', nome: 'BrasIRC', host: 'irc.brasirc.com.br', porta: 6697, tls: true,
+      desc: 'A rede brasileira mais antiga (1996). Caiu em 2008, voltou em 2015. ~350 pessoas.' },
+    { id: 'virtualife', nome: 'VirtuaLife', host: 'irc.virtualife.com.br', porta: 6697, tls: true, inseguro: true,
+      desc: 'Herdeira do velho BrasIRC.net. ~1.200 pessoas. Certificado meia-boca.' },
+    { id: 'interirc', nome: 'InterIRC', host: 'irc.interirc.net', porta: 6697, tls: true,
+      desc: 'Rede brasileira grande, ~1.000 pessoas. Tem até canal em memória da BRASnet.' },
+    { id: 'allnetwork', nome: 'AllNetwork', host: 'irc.allnetwork.org', porta: 6697, tls: true, inseguro: true,
+      desc: 'Rede brasileira, ~1.000 pessoas. Certificado feito em casa.' },
+    { id: 'ptnet', nome: 'PTnet', host: 'irc.ptnet.org', porta: 6697, tls: true,
+      desc: 'Os primos de Portugal, ~350 pessoas. Fala-se português, mas com outro sotaque.' },
+  ];
+
+
+  const MACROS_INICIAIS = [
+    { id: 'm1', nome: 'Bom dia, grupo', tecla: 'F2', modo: 'rodizio', texto: [
+      'Bom dia, {canal}! Já tomou seu café com ódio hoje?',
+      'Bom dia, grupo! 🌻 Que Deus abençoe o seu dia e o boleto também.',
+      'Bom dia pra quem é de bom dia. Pros outros, bom dia também, fazer o quê.',
+      'Bom dia, {canal}. Acordei, infelizmente.',
+      'Bom dia! Hoje é dia de vencer. Mentira, é dia de pagar conta.',
+      'Bom dia, grupo. O Tiaguinho ainda não chegou.',
+      'Bom dia, {canal}! Bebam água e evitem gente.',
+      'Bom diaaaa! Quem não responder é reptiliano.',
+      'Bom dia, família {canal}! Já compartilhou a Barriguite Pestilenta hoje?',
+      'Bom dia. Só isso. Não vou fingir animação.',
+    ].join('\n') },
+    { id: 'm2', nome: 'Abraço', tecla: 'F3', texto: '/me dá um abraço apertado e levemente desconfortável em {alvo}' },
+    { id: 'm3', nome: 'Saída dramática', tecla: '', texto: '/me olha pro horizonte, ajeita o saco e vai embora\n/part Então tá, né? Então deu, né?' },
+  ];
+
+  // ---------------------------------------------------------------- utilidades
+
+  const $ = (s, raiz = document) => raiz.querySelector(s);
+
+  function el(tag, props = {}, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'text') e.textContent = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k === 'dataset') Object.assign(e.dataset, v);
+      else if (k === 'style') e.style.cssText = v;
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const f of filhos.flat()) if (f != null && f !== false) e.append(f.nodeType ? f : document.createTextNode(String(f)));
+    return e;
+  }
+
+  const armazenamento = P ? P.config : {
+    async ler() { try { return JSON.parse(localStorage.getItem('satirirc-cfg') || '{}'); } catch { return {}; } },
+    async salvar(c) { try { localStorage.setItem('satirirc-cfg', JSON.stringify({ ...JSON.parse(localStorage.getItem('satirirc-cfg') || '{}'), ...c })); } catch {} },
+    async salvarSenha(s, r = 'satirismo') { try { s ? localStorage.setItem('satirirc-s-' + r, s) : localStorage.removeItem('satirirc-s-' + r); } catch {} },
+    async lerSenha(r = 'satirismo') { try { return localStorage.getItem('satirirc-s-' + r); } catch { return null; } },
+  };
+
+  let cfg = {};
+  async function salvarCfg(mudancas) {
+    Object.assign(cfg, mudancas);
+    await armazenamento.salvar(mudancas);
+  }
+
+  const semFormatacao = (t) => String(t).replace(/\x03\d{0,2}(,\d{1,2})?|[\x02\x0F\x16\x1D\x1E\x1F\x11]/g, '');
+  // Hora pelo fuso do sistema operacional (veja 'sistema:fuso' no main.js). Enquanto
+  // não chega a resposta, usa o do Chromium.
+  let fusoMin = null;
+  const hora = (d, comSegundos = false) => {
+    d = d instanceof Date ? d : new Date(d);
+    if (fusoMin === null) return d.toTimeString().slice(0, comSegundos ? 8 : 5);
+    const t = new Date(d.getTime() + fusoMin * 60000);
+    const dd = (n) => String(n).padStart(2, '0');
+    return dd(t.getUTCHours()) + ':' + dd(t.getUTCMinutes()) + (comSegundos ? ':' + dd(t.getUTCSeconds()) : '');
+  };
+  async function acertarFuso() {
+    if (!window.ponte || !window.ponte.fusoDoSistema) return;
+    try {
+      const n = await window.ponte.fusoDoSistema();
+      if (Number.isFinite(n)) fusoMin = n;
+    } catch { /* fica com o do Chromium */ }
+    const st = document.getElementById('st-hora');
+    if (st) st.textContent = hora(new Date());
+  }
+  const primeiroFuso = acertarFuso();
+  setInterval(acertarFuso, 15 * 60000); // horário de verão, troca de fuso, viagem
+
+  function formatarDuracao(s) {
+    if (s < 60) return `${s}s`;
+    if (s < 3600) return `${Math.floor(s / 60)} min`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
+    return `${Math.floor(s / 86400)} dias`;
+  }
+
+  function validarNick(n) {
+    if (!n) return 'Escreve um apelido, né.';
+    if (n.length > 32) return 'No máximo 32 letras. Não é redação do ENEM.';
+    if (!NICK_VALIDO.test(n)) return 'Só letras (acento e Ç valem), números e _-[]{}^`. Não pode começar com número nem hífen.';
+    if (n.includes('|')) return 'Sem | no apelido: ele é usado pelo modo ausente.';
+    return '';
+  }
+
+  // ---------------------------------------------------------------- redes e janelas
+
+  const redes = new Map();       // id -> rede
+  const buffers = new Map();     // chave -> buffer
+  const chaveDe = (redeId, nome) => `${redeId}|${minusculo(nome)}`;
+
+  function todasAsRedes() {
+    return [...REDES_CONHECIDAS, ...(cfg.redesExtras || [])];
+  }
+  function defRede(id) { return todasAsRedes().find((r) => r.id === id); }
+
+  function criarRede(def) {
+    if (redes.has(def.id)) return redes.get(def.id);
+    const transporte = P ? transporteElectron(def.id) : transporteWebSocket('wss://segredo.satirismo.org/socket');
+    const irc = new ClienteIRC(transporte, { host: def.host, porta: def.porta, tls: def.tls !== false, inseguro: !!def.inseguro, padrao: !!def.padrao });
+    const r = { id: def.id, def, irc, tentativas: 0, timer: null, segurar: false, senhaErradaAgora: false, registroOferecido: false, estado: 'desconectado', listaCache: [] };
+    redes.set(def.id, r);
+    buffer(r, def.nome, 'status');
+    ligarEventos(r);
+    return r;
+  }
+
+  function buffer(r, nome, tipo) {
+    const k = chaveDe(r.id, tipo === 'status' ? '*status*' : nome);
+    if (!buffers.has(k)) {
+      buffers.set(k, {
+        chave: k, rede: r, nome, tipo: tipo || (r.irc.ehCanal(nome) ? 'canal' : 'pv'),
+        linhas: [], naoLidas: 0, mencao: false, ativoNoCanal: true,
+      });
+      if (buffers.get(k).tipo === 'pv') carregarPv(buffers.get(k));
+      desenharNavegacao();
+    }
+    return buffers.get(k);
+  }
+  const statusDe = (r) => buffers.get(chaveDe(r.id, '*status*'));
+
+  // ---------------------------------------------------------------- conversas privadas guardadas
+  // Um .txt por pessoa, em <dados>/conversas/<rede>/, igual os logs do mIRC. Só no computador.
+  const doisDig = (n) => String(n).padStart(2, '0');
+  const dataLog = (d) => `${d.getFullYear()}-${doisDig(d.getMonth() + 1)}-${doisDig(d.getDate())} ${doisDig(d.getHours())}:${doisDig(d.getMinutes())}`;
+  function guardarPv(b, item) {
+    if (cfg.salvarPvs === false || !P || !P.conversas) return;
+    const d = new Date(item.tempo);
+    const quem = item.nick || b.rede.irc.nick;
+    const txt = semFormatacao(item.texto).replace(/[\r\n]+/g, ' ');
+    const corpo = item.tipo === 'acao' ? `* ${quem} ${txt}` : item.tipo === 'notice' ? `-${quem}- ${txt}` : `<${quem}> ${txt}`;
+    P.conversas.anotar(b.rede.id, b.nome, `[${dataLog(d)}] ${corpo}`);
+  }
+  const LINHA_LOG = /^\[(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)\] (?:<([^>]+)> |\* (\S+) |-([^-\s]+)- )(.*)$/;
+  async function carregarPv(b) {
+    if (cfg.salvarPvs === false || !P || !P.conversas) return;
+    const ls = await P.conversas.ler(b.rede.id, b.nome, 40);
+    if (!ls || !ls.length) return;
+    const antigas = [];
+    for (const l of ls) {
+      const m = LINHA_LOG.exec(l);
+      if (!m) continue;
+      const tempo = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+      const nick = m[6] || m[7] || m[8];
+      antigas.push({ tipo: m[6] ? 'msg' : m[7] ? 'acao' : 'notice', nick, texto: m[9], tempo, antiga: true, proprio: minusculo(nick) === minusculo(b.rede.irc.nick) });
+    }
+    if (!antigas.length) return;
+    antigas.push({ tipo: 'info', texto: `\x0314— até aqui é conversa guardada neste computador —\x0F`, tempo: new Date(), antiga: true });
+    b.linhas.unshift(...antigas);
+    const j = janelas.get(b.chave);
+    if (j) { j.mensagens.replaceChildren(...b.linhas.map(desenharLinha)); j.mensagens.scrollTop = j.mensagens.scrollHeight; }
+  }
+  const acharBuffer = (r, nome) => buffers.get(chaveDe(r.id, nome));
+
+  // ---------------------------------------------------------------- janelas (MDI, igual o mIRC)
+  // Cada conversa pode ter uma janela solta dentro da área: arrasta pela barra de título,
+  // redimensiona pelo canto, minimiza, maximiza, fecha. Quantas quiser. O Organizador arruma
+  // tudo num modelo (cascata, lado a lado, grade, canal + conversas...).
+
+  const janelas = new Map();   // chave do buffer -> janela
+  let focoChave = null;
+  let zTopo = 10;
+  let ordemCriacao = 0;
+
+  const MODELOS = [
+    { id: 'principal', nome: 'Canal + conversas', icone: '◧', desc: 'O canal grande à esquerda, o resto empilhado à direita' },
+    { id: 'grade', nome: 'Grade', icone: '⊞', desc: 'Tudo do mesmo tamanho, em grade' },
+    { id: 'colunas', nome: 'Lado a lado', icone: '◫', desc: 'Uma coluna pra cada janela' },
+    { id: 'linhas', nome: 'Empilhadas', icone: '⊟', desc: 'Uma faixa pra cada janela' },
+    { id: 'canais-em-cima', nome: 'Canais em cima, conversas embaixo', icone: '⬒', desc: 'Canais numa fileira, conversas privadas na outra' },
+    { id: 'cascata', nome: 'Cascata', icone: '❐', desc: 'Uma por cima da outra, com as barras de título à mostra' },
+    { id: 'uma', nome: 'Só a janela em foco (maximizada)', icone: '▣', desc: 'Maximiza a janela em foco' },
+  ];
+  const ordemTipo = (b) => ({ canal: 3, pv: 2, status: 1 }[b && b.tipo] || 0);
+  const area = () => $('#mesa'); // onde as janelas flutuam (sem a faixa das minimizadas)
+  const visiveis = () => [...janelas.values()].filter((j) => j.estado !== 'min').sort((a, b) => a.ordem - b.ordem);
+  const arrumaSozinho = () => cfg.autoOrganizar !== false && cfg.arranjo && cfg.arranjo !== 'livre';
+
+  function criarJanela(chave, geo) {
+    const titulo = el('span', { class: 'titulo-texto' });
+    const nicks = el('ul', { class: 'nicks' });
+    const mensagens = el('div', { class: 'mensagens', role: 'log' });
+    const entrada = el('input', { class: 'entrada', type: 'text', spellcheck: 'false', maxlength: '2000', placeholder: 'Escreve aqui e aperta Enter.' });
+    const topico = el('div', { class: 'topico' });
+    const icone = el('span', { class: 'titulo-icone', text: '#' });
+    const j = { chave, titulo, nicks, mensagens, entrada, topico, icone, x: 0, y: 0, w: 0.6, h: 0.6, estado: 'normal', ordem: ++ordemCriacao };
+    const barra = el('div', { class: 'barra-titulo' },
+      icone, titulo,
+      el('span', { class: 'botoes-titulo' },
+        el('button', { type: 'button', class: 'bt-titulo bt-min', title: 'Minimizar', text: '_', onclick: (e) => { e.stopPropagation(); minimizar(j.chave); } }),
+        el('button', { type: 'button', class: 'bt-titulo bt-max', title: 'Maximizar / restaurar', text: '□', onclick: (e) => { e.stopPropagation(); maximizar(j.chave); } }),
+        el('button', { type: 'button', class: 'bt-titulo bt-fechar', title: 'Fechar a janela (a conversa continua na árvore)', text: '×', onclick: (e) => { e.stopPropagation(); fecharJanela(j.chave); } })));
+    const alca = el('div', { class: 'alca', title: 'Arraste pra mudar o tamanho' });
+    j.sec = el('section', { class: 'painel janela-mdi', dataset: { chave } },
+      barra, topico,
+      el('div', { class: 'corpo' }, mensagens, nicks),
+      el('form', { class: 'form-entrada', autocomplete: 'off', onsubmit: (e) => { e.preventDefault(); enviarEntrada(j); } }, entrada),
+      alca);
+    j.sec.addEventListener('mousedown', (e) => {
+      const lendo = e.target.closest('.mensagens, .nicks, .topico, input, button');
+      focar(j.chave, !lendo);
+    }, true);
+    barra.addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) arrastar(e, j, 'mover'); });
+    barra.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) maximizar(j.chave); });
+    alca.addEventListener('pointerdown', (e) => arrastar(e, j, 'tamanho'));
+    ligarTeclado(entrada, j);
+    if (geo) Object.assign(j, geo);
+    janelas.set(chave, j);
+    area().append(j.sec);
+    posicionar(j);
+    desenharJanela(j);
+    return j;
+  }
+
+  function posicionar(j) {
+    const s = j.sec.style;
+    j.sec.hidden = j.estado === 'min';
+    j.sec.classList.toggle('maximizada', j.estado === 'max');
+    if (j.estado === 'max') { s.left = '0'; s.top = '0'; s.width = '100%'; s.height = '100%'; return; }
+    s.left = (j.x * 100) + '%';
+    s.top = (j.y * 100) + '%';
+    s.width = (j.w * 100) + '%';
+    s.height = (j.h * 100) + '%';
+  }
+
+  // Arrastar pela barra (mover) ou pelo canto (tamanho). Tudo em fração da área,
+  // pra janela acompanhar quando o SatirIRC muda de tamanho.
+  // Com um modelo do Organizador ativo, soltar em cima de outra janela troca as duas
+  // de lugar e o arranjo continua. Com Shift (ou no arranjo livre) a janela vai solta.
+  const trocaPermitida = () => cfg.arranjo && !['livre', 'cascata', 'uma'].includes(cfg.arranjo);
+  let principalEscolhido = null; // janela que o usuário pôs no lugar grande do "Canal + conversas"
+  let principalAtual = null;
+
+  function trocarDeLugar(a, b) {
+    for (const k of ['x', 'y', 'w', 'h', 'ordem']) [a[k], b[k]] = [b[k], a[k]];
+    if (cfg.arranjo === 'principal') {
+      if (principalAtual === a.chave) principalEscolhido = b.chave;
+      else if (principalAtual === b.chave) principalEscolhido = a.chave;
+    }
+    posicionar(a);
+    posicionar(b);
+    salvarJanelas();
+  }
+
+  function arrastar(e, j, modo) {
+    if (j.estado === 'max' || e.button !== 0) return;
+    e.preventDefault(); // isso também cancela o mousedown, então traz pra frente aqui
+    focar(j.chave, false);
+    const r = area().getBoundingClientRect();
+    const ini = { px: e.clientX, py: e.clientY, x: j.x, y: j.y, w: j.w, h: j.h };
+    const minW = 220 / r.width, minH = 130 / r.height;
+    // Ouve na janela inteira (e não só na barra): mesmo se a captura do ponteiro
+    // falhar, o arrastar continua seguindo o mouse.
+    const alvo = window;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* segue sem captura */ }
+    j.sec.classList.add('arrastando');
+    let troca = null;
+    const marcarTroca = (nova) => {
+      if (troca === nova) return;
+      if (troca) troca.sec.classList.remove('alvo-troca');
+      troca = nova;
+      if (troca) troca.sec.classList.add('alvo-troca');
+      j.sec.classList.toggle('vai-trocar', !!troca);
+    };
+    const mover = (ev) => {
+      const dx = (ev.clientX - ini.px) / r.width, dy = (ev.clientY - ini.py) / r.height;
+      if (modo === 'mover' && trocaPermitida()) {
+        const fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+        marcarTroca(ev.shiftKey ? null : visiveis().find((o) => o !== j && fx >= o.x && fx <= o.x + o.w && fy >= o.y && fy <= o.y + o.h) || null);
+      }
+      if (modo === 'mover') {
+        j.x = Math.min(Math.max(ini.x + dx, -j.w + 0.08), 0.95);
+        j.y = Math.min(Math.max(ini.y + dy, 0), 0.95);
+      } else {
+        j.w = Math.min(Math.max(ini.w + dx, minW), 1 - Math.max(j.x, 0));
+        j.h = Math.min(Math.max(ini.h + dy, minH), 1 - j.y);
+      }
+      posicionar(j);
+    };
+    const soltar = (ev) => {
+      alvo.removeEventListener('pointermove', mover);
+      alvo.removeEventListener('pointerup', soltar);
+      alvo.removeEventListener('pointercancel', soltar);
+      j.sec.classList.remove('arrastando', 'vai-trocar');
+      if (troca) {
+        const outra = troca;
+        marcarTroca(null);
+        Object.assign(j, { x: ini.x, y: ini.y, w: ini.w, h: ini.h });
+        if (ev.type !== 'pointercancel') trocarDeLugar(j, outra); else posicionar(j);
+        return;
+      }
+      if (modo === 'mover' && trocaPermitida() && !ev.shiftKey) {
+        // Soltou no próprio lugar (ou fora de tudo): volta pro encaixe do modelo.
+        Object.assign(j, { x: ini.x, y: ini.y, w: ini.w, h: ini.h });
+        posicionar(j);
+        return;
+      }
+      if (j.x !== ini.x || j.y !== ini.y || j.w !== ini.w || j.h !== ini.h) { cfg.arranjo = 'livre'; salvarJanelas(); }
+    };
+    alvo.addEventListener('pointermove', mover);
+    alvo.addEventListener('pointerup', soltar);
+    alvo.addEventListener('pointercancel', soltar);
+  }
+
+  let timerSalvar = null;
+  function salvarJanelas() {
+    clearTimeout(timerSalvar);
+    timerSalvar = setTimeout(() => {
+      const lista = [...janelas.values()].sort((a, b) => a.ordem - b.ordem).map((j) => {
+        const b = buffers.get(j.chave);
+        return b && { rede: b.rede.id, nome: b.nome, tipo: b.tipo, x: j.x, y: j.y, w: j.w, h: j.h, estado: j.estado };
+      }).filter(Boolean);
+      const bf = bufferFoco();
+      salvarCfg({ janelas: lista, arranjo: cfg.arranjo || 'principal', foco: bf ? { rede: bf.rede.id, nome: bf.nome, tipo: bf.tipo } : null });
+    }, 300);
+  }
+
+  // Janela nova: se o arrumar sozinho está ligado, rearruma tudo; senão, entra em cascata.
+  function lugarDaNova(j) {
+    if (arrumaSozinho()) { organizar(cfg.arranjo, { salvar: false }); return; }
+    const r = area().getBoundingClientRect();
+    const n = (janelas.size - 1) % 8;
+    j.x = (n * 26) / Math.max(r.width, 1);
+    j.y = (n * 26) / Math.max(r.height, 1);
+    j.w = 0.62; j.h = 0.62;
+    posicionar(j);
+  }
+
+  // Abre (ou traz pra frente) a janela de uma conversa.
+  function abrir(chave, { focarEntrada = true, semFoco = false } = {}) {
+    const b = buffers.get(chave);
+    if (!b) return;
+    let j = janelas.get(chave);
+    if (!j) {
+      j = criarJanela(chave);
+      if (!semFoco || !focoChave) { focoChave = chave; j.sec.style.zIndex = String(++zTopo); }
+      lugarDaNova(j);
+      salvarJanelas();
+    } else if (j.estado === 'min') {
+      j.estado = 'normal';
+      posicionar(j);
+      if (arrumaSozinho()) organizar(cfg.arranjo, { salvar: false });
+      salvarJanelas();
+    }
+    if (semFoco && focoChave && focoChave !== chave && janelas.has(focoChave)) { desenharNavegacao(); return; }
+    focar(chave, focarEntrada);
+  }
+
+  function fecharJanela(chave) {
+    const j = janelas.get(chave);
+    if (!j) return;
+    j.sec.remove();
+    janelas.delete(chave);
+    if (focoChave === chave) focoChave = null;
+    if (arrumaSozinho()) organizar(cfg.arranjo, { salvar: false });
+    if (!focoChave) focarOutra();
+    desenharNavegacao();
+    salvarJanelas();
+  }
+
+  function minimizar(chave) {
+    const j = janelas.get(chave);
+    if (!j) return;
+    j.estado = 'min';
+    posicionar(j);
+    if (focoChave === chave) focoChave = null;
+    if (arrumaSozinho() && cfg.arranjo !== 'uma') organizar(cfg.arranjo, { salvar: false });
+    if (!focoChave) focarOutra();
+    desenharNavegacao();
+    salvarJanelas();
+  }
+
+  function maximizar(chave) {
+    const j = janelas.get(chave);
+    if (!j) return;
+    j.estado = j.estado === 'max' ? 'normal' : 'max';
+    posicionar(j);
+    focar(chave);
+    salvarJanelas();
+  }
+
+  function focarOutra() {
+    const outra = visiveis().sort((a, b) => (Number(b.sec.style.zIndex) || 0) - (Number(a.sec.style.zIndex) || 0))[0];
+    if (outra) focar(outra.chave, false);
+    else { focoChave = null; for (const x of janelas.values()) x.sec.classList.remove('em-foco'); desenharNavegacao(); atualizarBarra(); }
+  }
+
+  function focar(chave, focarEntrada = true) {
+    const j = janelas.get(chave);
+    if (!j) return;
+    focoChave = chave;
+    j.sec.style.zIndex = String(++zTopo);
+    for (const x of janelas.values()) x.sec.classList.toggle('em-foco', x === j);
+    const b = buffers.get(chave);
+    if (b) { b.naoLidas = 0; b.mencao = false; }
+    desenharNavegacao();
+    atualizarBarra();
+    if (focarEntrada && !modalAberto) setTimeout(() => j.entrada.focus(), 0);
+  }
+
+  function bufferFoco() { return buffers.get(focoChave) || null; }
+  function redeFoco() {
+    const b = bufferFoco();
+    if (b) return b.rede;
+    return redes.get('satirismo') || [...redes.values()][0] || null;
+  }
+
+  // ---------------------------------------------------------------- organizador
+
+  function organizar(modelo, { salvar = true } = {}) {
+    if (!MODELOS.some((m) => m.id === modelo)) modelo = 'principal';
+    cfg.arranjo = modelo;
+    const lista = visiveis();
+    if (!lista.length) { if (salvar) salvarJanelas(); return; }
+    const pos = (j, x, y, w, h) => { Object.assign(j, { x, y, w, h }); if (j.estado === 'max') j.estado = 'normal'; posicionar(j); };
+    const emColunas = (js, x0, y0, w, h) => js.forEach((j, i) => pos(j, x0 + (w / js.length) * i, y0, w / js.length, h));
+    const emLinhas = (js, x0, y0, w, h) => js.forEach((j, i) => pos(j, x0, y0 + (h / js.length) * i, w, h / js.length));
+    const emGrade = (js, x0, y0, w, h) => {
+      const cols = Math.ceil(Math.sqrt(js.length));
+      const rows = Math.ceil(js.length / cols);
+      js.forEach((j, i) => {
+        const lin = Math.floor(i / cols);
+        const naLinha = lin === rows - 1 ? js.length - cols * (rows - 1) : cols;
+        const col = i - lin * cols;
+        pos(j, x0 + (w / naLinha) * col, y0 + (h / rows) * lin, w / naLinha, h / rows);
+      });
+    };
+    const tipo = (j) => buffers.get(j.chave)?.tipo;
+    const focada = janelas.get(focoChave);
+    const z = (j) => Number(j.sec.style.zIndex) || 0;
+
+    if (modelo === 'uma') {
+      const j = focada && focada.estado !== 'min' ? focada : lista[0];
+      j.estado = 'max';
+      posicionar(j);
+    } else if (modelo === 'cascata') {
+      const r = area().getBoundingClientRect();
+      const passoX = 26 / Math.max(r.width, 1), passoY = 26 / Math.max(r.height, 1);
+      const resto = lista.filter((j) => j !== focada);
+      const ordem = focada && focada.estado !== 'min' ? [...resto, focada] : resto;
+      const n = Math.min(ordem.length, 10);
+      const w = Math.max(0.5, 1 - passoX * (n - 1)), h = Math.max(0.5, 1 - passoY * (n - 1));
+      ordem.forEach((j, i) => { pos(j, passoX * (i % 10), passoY * (i % 10), w, h); j.sec.style.zIndex = String(++zTopo); });
+    } else if (modelo === 'colunas') {
+      emColunas(lista, 0, 0, 1, 1);
+    } else if (modelo === 'linhas') {
+      emLinhas(lista, 0, 0, 1, 1);
+    } else if (modelo === 'grade') {
+      emGrade(lista, 0, 0, 1, 1);
+    } else if (modelo === 'canais-em-cima') {
+      const cima = lista.filter((j) => tipo(j) !== 'pv');
+      const baixo = lista.filter((j) => tipo(j) === 'pv');
+      if (!cima.length || !baixo.length) emColunas(lista, 0, 0, 1, 1);
+      else { emColunas(cima, 0, 0, 1, 0.6); emColunas(baixo, 0, 0.6, 1, 0.4); }
+    } else {
+      // principal: o canal em foco (ou o último canal usado) fica grande; o resto vai pra direita.
+      const escolhida = principalEscolhido && janelas.get(principalEscolhido);
+      const principal = (escolhida && escolhida.estado !== 'min' && escolhida)
+        || (focada && focada.estado !== 'min' && tipo(focada) === 'canal' && focada)
+        || lista.filter((j) => tipo(j) === 'canal').sort((a, b) => z(b) - z(a))[0]
+        || (focada && focada.estado !== 'min' ? focada : lista[0]);
+      const resto = lista.filter((j) => j !== principal)
+        .sort((a, b) => ordemTipo(buffers.get(b.chave)) - ordemTipo(buffers.get(a.chave)) || a.ordem - b.ordem);
+      principalAtual = principal.chave;
+      if (!resto.length) pos(principal, 0, 0, 1, 1);
+      else {
+        const larg = resto.length <= 4 ? 0.62 : 0.5;
+        pos(principal, 0, 0, larg, 1);
+        if (resto.length <= 4) emLinhas(resto, larg, 0, 1 - larg, 1);
+        else emGrade(resto, larg, 0, 1 - larg, 1);
+      }
+    }
+    if (salvar) salvarJanelas();
+  }
+
+  function minimizarTodas() {
+    for (const j of janelas.values()) { j.estado = 'min'; posicionar(j); }
+    focarOutra();
+    salvarJanelas();
+  }
+  function restaurarTodas() {
+    for (const j of janelas.values()) if (j.estado === 'min') { j.estado = 'normal'; posicionar(j); }
+    organizar(cfg.arranjo && cfg.arranjo !== 'livre' ? cfg.arranjo : 'principal');
+    if (!focoChave) focarOutra();
+    desenharNavegacao();
+  }
+  function abrirTodas() {
+    for (const b of buffers.values()) if (!janelas.has(b.chave)) criarJanela(b.chave);
+    restaurarTodas();
+  }
+  function fecharConversasPrivadas() {
+    for (const j of [...janelas.values()]) if (buffers.get(j.chave)?.tipo === 'pv') fecharJanela(j.chave);
+  }
+
+  function itensOrganizador() {
+    return [
+      ...MODELOS.map((m) => [`${m.icone}  ${m.nome}`, () => { principalEscolhido = null; organizar(m.id); }, { marcado: () => cfg.arranjo === m.id }]),
+      '-',
+      ['Arrumar sozinho ao abrir ou fechar janela', async () => {
+        await salvarCfg({ autoOrganizar: cfg.autoOrganizar === false });
+        if (cfg.autoOrganizar !== false) organizar(cfg.arranjo && cfg.arranjo !== 'livre' ? cfg.arranjo : 'principal');
+      }, { marcado: () => cfg.autoOrganizar !== false }],
+      '-',
+      ['Abrir todas as conversas', abrirTodas],
+      ['Restaurar todas', restaurarTodas],
+      ['Minimizar todas', minimizarTodas],
+      ['Fechar as conversas privadas', fecharConversasPrivadas],
+    ];
+  }
+
+  // ---------------------------------------------------------------- linhas
+
+  function linha(destino, dados) {
+    const b = destino;
+    if (!b) return;
+    const item = { tempo: dados.tempo || new Date(), ...dados };
+    b.linhas.push(item);
+    if (b.tipo === 'pv' && ['msg', 'acao', 'notice'].includes(item.tipo)) guardarPv(b, item);
+    if (b.linhas.length > MAX_LINHAS) b.linhas.splice(0, b.linhas.length - MAX_LINHAS);
+    const j = janelas.get(b.chave);
+    if (j) {
+      const caixa = j.mensagens;
+      const noFundo = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 60;
+      caixa.append(desenharLinha(item));
+      while (caixa.childElementCount > MAX_LINHAS) caixa.firstElementChild.remove();
+      if (noFundo || item.proprio) caixa.scrollTop = caixa.scrollHeight;
+    }
+    if (['msg', 'acao', 'notice'].includes(item.tipo) && b !== bufferFoco() && !item.antiga) {
+      b.naoLidas++;
+      if (item.mencao || (b.tipo === 'pv' && !item.proprio)) b.mencao = true;
+      desenharNavegacao();
+    }
+  }
+  const info = (b, texto, tipo = 'info') => linha(b || bufferFoco() || statusDe(redeFoco()), { tipo, texto });
+
+  // ---------------------------------------------------------------- desenho
+
+  const CORES_MIRC = ['#ffffff', '#000000', '#00007f', '#009300', '#ff0000', '#7f0000', '#9c009c', '#fc7f00',
+    '#ffff00', '#00fc00', '#009393', '#00ffff', '#0000fc', '#ff00ff', '#7f7f7f', '#d2d2d2'];
+  const URL_RE = /\b(https?:\/\/[^\s<>"'\x00-\x1f]+[^\s<>"'.,;:!?)\]}\x00-\x1f])/gi;
+
+  function formatar(texto) {
+    const frag = document.createDocumentFragment();
+    const zero = { b: false, i: false, u: false, s: false, rev: false, fg: null, bg: null };
+    let st = { ...zero };
+    let buf = '';
+    const despejar = () => {
+      if (!buf) return;
+      const pedacos = buf.split(URL_RE);
+      for (let i = 0; i < pedacos.length; i++) {
+        if (!pedacos[i]) continue;
+        const ehLink = i % 2 === 1;
+        const s = el(ehLink ? 'a' : 'span', ehLink ? { href: '#', class: 'link', dataset: { url: pedacos[i] }, title: pedacos[i] } : {});
+        s.textContent = pedacos[i];
+        if (st.b) s.style.fontWeight = 'bold';
+        if (st.i) s.style.fontStyle = 'italic';
+        if (st.u || st.s) s.style.textDecoration = [st.u && 'underline', st.s && 'line-through'].filter(Boolean).join(' ');
+        let fg = st.fg, bg = st.bg;
+        if (st.rev) [fg, bg] = [bg ?? 0, fg ?? 1];
+        // Por classe, não por estilo: o tema decide o tom (preto no fundo preto não rola).
+        if (fg != null && fg < 99) s.classList.add('mf' + (fg % 16));
+        if (bg != null && bg < 99) s.classList.add('mb' + (bg % 16), 'com-fundo');
+        frag.append(s);
+      }
+      buf = '';
+    };
+    for (let i = 0; i < texto.length; i++) {
+      const c = texto[i];
+      if (c === '\x02') { despejar(); st.b = !st.b; }
+      else if (c === '\x1D') { despejar(); st.i = !st.i; }
+      else if (c === '\x1F') { despejar(); st.u = !st.u; }
+      else if (c === '\x1E') { despejar(); st.s = !st.s; }
+      else if (c === '\x16') { despejar(); st.rev = !st.rev; }
+      else if (c === '\x0F') { despejar(); st = { ...zero }; }
+      else if (c === '\x11') { despejar(); }
+      else if (c === '\x03') {
+        despejar();
+        const m = /^(\d{1,2})(?:,(\d{1,2}))?/.exec(texto.slice(i + 1));
+        if (m) { st.fg = Number(m[1]); if (m[2] !== undefined) st.bg = Number(m[2]); i += m[0].length; }
+        else { st.fg = null; st.bg = null; }
+      } else if (c === '\x04') {
+        despejar();
+        const m = /^[0-9a-fA-F]{6}(?:,[0-9a-fA-F]{6})?/.exec(texto.slice(i + 1));
+        if (m) i += m[0].length;
+      } else buf += c;
+    }
+    despejar();
+    return frag;
+  }
+
+  function corNick(nick) {
+    const k = minusculo(nick);
+    for (const r of redes.values()) if (r.irc && r.irc.nick && minusculo(r.irc.nick) === k) return 'cor-eu ' + corAuto(nick);
+    return corAuto(nick);
+  }
+  function corAuto(nick) {
+    let h = 0;
+    for (const ch of minusculo(nick)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return 'cor' + (h % 12);
+  }
+
+  function desenharLinha(item) {
+    const div = el('div', { class: `linha t-${item.tipo}${item.mencao ? ' mencao' : ''}${item.proprio ? ' propria' : ''}${item.antiga ? ' antiga' : ''}` });
+    div.append(el('span', { class: 'hora', text: `[${hora(item.tempo, cfg.formatoHora === 'hms')}]` }), ' ');
+    const nickEl = (n, antes = '', depois = '') => el('span', { class: `nick ${corNick(n)}`, dataset: { nick: n } }, antes + n + depois);
+    switch (item.tipo) {
+      case 'msg': div.append(nickEl(item.nick, '<', '>'), ' ', formatar(item.texto)); break;
+      case 'acao': div.append('* ', nickEl(item.nick), ' ', formatar(item.texto)); break;
+      case 'notice': div.append(el('span', { class: 'nick-notice' }, '-', item.nick ? nickEl(item.nick) : '', '-'), ' ', formatar(item.texto)); break;
+      case 'transfer': {
+        const t = item.t;
+        const nome = `"${t.nome}" (${tamBonito(t.tamanho)})`;
+        const bt = (txt, fn) => el('button', { type: 'button', class: 'bt95 bt-mini', text: txt, onclick: fn });
+        const pct = t.tamanho ? Math.floor((t.feitos * 100) / t.tamanho) : 0;
+        const vel = t.inicio && t.feitos ? ` a ${tamBonito(t.feitos / Math.max(0.5, (Date.now() - t.inicio) / 1000))}/s` : '';
+        const cancelar = bt('Cancelar', () => P2P.cancelar(t.id));
+        div.append(el('span', { class: 'estrelas', text: '⇄' }), ' ');
+        if (t.papel === 'recebe') {
+          const perigo = /\.(exe|msi|msix|msp|appx|appxbundle|bat|cmd|com|scr|pif|cpl|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|jar|lnk|url|scf|reg|hta|chm|iso|img|vhd|vhdx|docm|xlsm|pptm|dmg|pkg|app|command|sh|apk)$/i.test(t.nome);
+          if (t.estado === 'oferta') div.append(nickEl(t.nick), ` quer te mandar ${nome} direto, de computador pra computador. `,
+            perigo ? el('b', { text: 'É um programa: só abre se confiar muito. ' }) : '', bt('Aceitar', () => P2P.aceitar(t.id)), ' ', bt('Recusar', () => P2P.recusar(t.id)));
+          else if (t.estado === 'conectando') div.append(`Conectando direto com ${t.nick} pra receber ${nome}... `, cancelar);
+          else if (t.estado === 'transferindo') div.append(`Recebendo ${nome} de ${t.nick}: ${pct}%${vel} `, cancelar);
+          else if (t.estado === 'concluido') div.append(`${nome} chegou de ${t.nick}, direto. Está em ${t.caminho} `, bt('Mostrar na pasta', () => P.direto.mostrar(t.caminho)));
+          else div.append(`${nome} de ${t.nick}: ${fimDaTransferencia(t)}`);
+        } else {
+          if (t.estado === 'oferecido') div.append(`Oferecendo ${nome} pra ${t.nick}, direto. Esperando aceitar... `, cancelar);
+          else if (t.estado === 'conectando') div.append(`${t.nick} aceitou ${nome}. Conectando direto... `, cancelar);
+          else if (t.estado === 'transferindo') div.append(`Mandando ${nome} pra ${t.nick}: ${pct}%${vel} `, cancelar);
+          else if (t.estado === 'finalizando') div.append(`${nome}: tudo enviado, esperando ${t.nick} confirmar...`);
+          else if (t.estado === 'concluido') div.append(`${nome} entregue pra ${t.nick}, direto, sem passar pelo servidor.`);
+          else div.append(`${nome} pra ${t.nick}: ${fimDaTransferencia(t)} `, t.podePlanoB ? bt('Mandar pelo servidor', () => planoB(t)) : '');
+        }
+        div.dataset.transfer = t.id;
+        break;
+      }
+      case 'oferta-som': {
+        const onde = item.onde && item.onde.startsWith('#') ? ` em ${item.onde}` : ' pra você';
+        div.append(el('span', { class: 'estrelas', text: '♪' }), ' ', nickEl(item.de), ` tocou "${item.nome}"${onde}, um som que você ainda não tem na sua pasta de sons. `);
+        if (item.url) {
+          const baixar = el('button', { type: 'button', class: 'bt95 bt-mini', text: item.guardado ? '✓ Guardado' : '⬇ Baixar pros meus sons', disabled: !!item.guardado });
+          baixar.addEventListener('click', async () => {
+            baixar.disabled = true;
+            if (await guardarLinkDeSom(item.url)) { item.guardado = true; baixar.textContent = '✓ Guardado'; } else baixar.disabled = false;
+          });
+          div.append('Quer? ', el('button', { type: 'button', class: 'bt95 bt-mini', text: '▶ Ouvir', onclick: () => ouvirLink(item.url) }), ' ', baixar);
+        } else div.append(`Peça pra ${item.de} te mandar o arquivo (/enviar).`);
+        break;
+      }
+      default: div.append(el('span', { class: 'estrelas', text: '*' }), ' ', formatar(item.texto));
+    }
+    return div;
+  }
+
+  function nicksOrdenados(r, canal) {
+    const c = r.irc.canal(canal);
+    if (!c) return [];
+    const { simbolos } = r.irc.prefixos();
+    const rank = (p) => (p ? simbolos.indexOf(p[0]) : 99);
+    return [...c.nicks.values()].sort((a, b) => rank(a.prefixos) - rank(b.prefixos) || minusculo(a.nick).localeCompare(minusculo(b.nick)));
+  }
+
+  function tituloDe(b) {
+    if (!b) return 'Painel vazio';
+    const r = b.rede;
+    if (b.tipo === 'status') return `Status: ${r.irc.registrado ? `${r.irc.nick} em ${r.def.nome} (${r.def.host}:${r.def.porta})` : `${r.def.nome}, ${r.estado}`}`;
+    if (b.tipo === 'canal') {
+      const c = r.irc.canal(b.nome);
+      const qtd = c ? c.nicks.size : 0;
+      const modos = c && (c.modos || c.chave || c.limite) ? ` [+${c.modos}${c.chave ? 'k' : ''}${c.limite ? 'l' : ''}]` : '';
+      return `${b.nome} (${r.def.nome}, ${r.irc.nick || '...'}) [${qtd}]${modos}`;
+    }
+    return `${b.nome} (${r.def.nome}, conversa privada)`;
+  }
+
+  function desenharJanela(p) {
+    const b = buffers.get(p.chave);
+    if (!b) return;
+    p.sec.dataset.tipo = b.tipo;
+    p.sec.dataset.chave = p.chave;
+    p.titulo.textContent = tituloDe(b);
+    p.icone.textContent = b.tipo === 'status' ? '🖥' : b.tipo === 'canal' ? '#' : '✉';
+    p.mensagens.replaceChildren(...b.linhas.map(desenharLinha));
+    p.mensagens.scrollTop = p.mensagens.scrollHeight;
+    desenharTopico(p);
+    desenharNicks(p);
+    p.entrada.placeholder = b.tipo === 'status' ? 'Status: aqui só vão comandos (/join #canal, /server, /ajuda)' : `Falar em ${b.nome}...`;
+  }
+
+  function desenharTopico(p) {
+    const b = buffers.get(p.chave);
+    if (!b) return;
+    if (b.tipo === 'canal') {
+      const c = b.rede.irc.canal(b.nome);
+      const texto = c && c.topico ? c.topico : '(sem assunto)';
+      p.topico.replaceChildren(formatar(texto));
+      p.topico.title = semFormatacao(texto);
+    } else if (b.tipo === 'pv') {
+      p.topico.replaceChildren('Conversa privada com ', el('b', { text: b.nome }));
+    } else {
+      p.topico.replaceChildren(`${b.rede.def.desc || b.rede.def.host}`);
+    }
+  }
+
+  function desenharNicks(p) {
+    const b = buffers.get(p.chave);
+    if (!b || b.tipo !== 'canal') { p.nicks.replaceChildren(); return; }
+    const lista = nicksOrdenados(b.rede, b.nome);
+    p.nicks.replaceChildren(...lista.map((n) => el('li', {
+      class: `nick ${corNick(n.nick)}${n.ausente ? ' ausente' : ''}`,
+      dataset: { nick: n.nick },
+      title: n.ausente ? `${n.nick} (ausente)` : n.conta ? `${n.nick} (registrado)` : n.nick,
+    }, el('span', { class: 'prefixo', text: n.prefixos ? n.prefixos[0] : '' }), n.nick)));
+  }
+
+  // Redesenha a janela de um buffer, se ela estiver aberta.
+  function redesenhar(b, partes = ['titulo', 'topico', 'nicks']) {
+    const p = janelas.get(b.chave);
+    if (!p) return;
+    if (partes.includes('titulo')) p.titulo.textContent = tituloDe(b);
+    if (partes.includes('topico')) desenharTopico(p);
+    if (partes.includes('nicks')) desenharNicks(p);
+  }
+  function redesenharRede(r) {
+    for (const b of buffers.values()) if (b.rede === r) redesenhar(b);
+    desenharNavegacao();
+    atualizarBarra();
+  }
+
+  function itemArrastavel(b, props, ...filhos) {
+    return el(props.tag || 'li', {
+      ...props, tag: null, draggable: 'true',
+      ondragstart: (e) => { e.dataTransfer.setData('text/x-satirirc', b.chave); e.dataTransfer.effectAllowed = 'move'; },
+      onclick: () => abrir(b.chave),
+      oncontextmenu: (e) => { e.preventDefault(); menuDaJanela(e, b); },
+      onauxclick: (e) => { if (e.button === 1) fecharBuffer(b.chave); },
+    }, ...filhos);
+  }
+
+  function desenharNavegacao() {
+    const abertas = new Set(visiveis().map((j) => j.chave));
+    const focado = focoChave;
+    const classes = (b) => [abertas.has(b.chave) && 'visivel', b.chave === focado && 'ativa', b.naoLidas && 'nao-lida', b.mencao && 'com-mencao', !b.ativoNoCanal && 'fora'].filter(Boolean).join(' ');
+    // Árvore
+    const ul = $('#lista-arvore');
+    const itens = [];
+    for (const r of redes.values()) {
+      const st = statusDe(r);
+      const filhos = [...buffers.values()].filter((b) => b.rede === r && b.tipo !== 'status')
+        .sort((a, b) => ordemTipo(b) - ordemTipo(a) || minusculo(a.nome).localeCompare(minusculo(b.nome)));
+      itens.push(itemArrastavel(st, { class: `no-rede ${classes(st)} est-${r.estado.replace(/\W/g, '')}`, title: `${r.def.nome}: ${r.estado}` },
+        el('span', { class: 'ic-rede', text: r.irc.registrado ? '🖧' : '⨯' }), el('span', { class: 'nome', text: `${r.def.nome}${r.irc.nick ? ' ' + r.irc.nick : ''}` })));
+      for (const b of filhos) {
+        itens.push(itemArrastavel(b, { class: `no-janela ${classes(b)}`, title: b.nome },
+          el('span', { class: 'icone', text: b.tipo === 'canal' ? '#' : '✉' }),
+          el('span', { class: 'nome', text: b.tipo === 'canal' ? b.nome.replace(/^#/, '') : b.nome }),
+          b.naoLidas ? el('span', { class: 'contador', text: b.naoLidas > 99 ? '99+' : b.naoLidas }) : null));
+      }
+    }
+    ul.replaceChildren(...itens);
+    // Abas (switchbar)
+    const abas = $('#abas');
+    abas.replaceChildren(...[...buffers.values()].map((b) => itemArrastavel(b, { tag: 'button', type: 'button', class: `aba ${classes(b)}`, title: `${b.nome} (${b.rede.def.nome})` },
+      el('span', { class: 'icone', text: b.tipo === 'status' ? '🖥' : b.tipo === 'canal' ? '#' : '✉' }),
+      el('span', { class: 'nome', text: b.tipo === 'status' ? b.rede.def.nome : b.nome.replace(/^#/, '') }))));
+    // Janelas minimizadas viram barrinhas no pé da área, igual no mIRC.
+    const mins = [...janelas.values()].filter((j) => j.estado === 'min').sort((a, b) => a.ordem - b.ordem);
+    $('#minimizadas').replaceChildren(...mins.map((j) => {
+      const b = buffers.get(j.chave);
+      return el('button', { type: 'button', class: `minimizada${b && b.naoLidas ? ' nao-lida' : ''}`, title: 'Restaurar', onclick: () => abrir(j.chave) },
+        el('span', { class: 'titulo-icone', text: !b ? '' : b.tipo === 'status' ? '🖥' : b.tipo === 'canal' ? '#' : '✉' }),
+        el('span', { class: 'nome', text: !b ? '' : b.tipo === 'status' ? b.rede.def.nome : b.nome }));
+    }));
+    $('#area-vazia').hidden = janelas.size > 0 && abertas.size > 0;
+    atualizarTituloJanela();
+  }
+
+  function atualizarTituloJanela() {
+    const b = bufferFoco();
+    document.title = b ? `SatirIRC - [${tituloDe(b)}]` : 'SatirIRC';
+  }
+
+  function atualizarBarra() {
+    const r = redeFoco();
+    const sc = $('#st-conexao');
+    const conta = $('#st-conta');
+    if (!r) { sc.textContent = 'Desconectado'; conta.textContent = ''; return; }
+    sc.textContent = r.irc.registrado ? `● ${r.def.nome}: ${r.irc.nick}` : `○ ${r.def.nome}: ${r.estado}`;
+    sc.className = 'campo-st ' + (r.irc.registrado ? 'ok' : 'ruim');
+    if (!r.irc.registrado) { conta.textContent = ''; conta.onclick = null; }
+    else if (r.irc.conta) { conta.textContent = `✔ conta ${r.irc.conta}`; conta.className = 'campo-st ok'; conta.onclick = null; }
+    else if (r.def.ergo) { conta.textContent = '⚠ apelido sem dono: clique pra registrar'; conta.className = 'campo-st alerta clicavel'; conta.onclick = () => popupRegistro(r, true); }
+    else { conta.textContent = 'sem login'; conta.className = 'campo-st'; conta.onclick = null; }
+    $('#st-ausente').textContent = ausencia.ativo ? `💤 ausente (${ausencia.motivo.rotulo})` : '';
+    const ba = $('#bt-ausente .rotulo');
+    if (ba) ba.textContent = ausencia.ativo ? 'Voltei' : 'Ausente';
+    atualizarTituloJanela();
+  }
+  setInterval(() => { $('#st-hora').textContent = hora(new Date()); }, 10000);
+
+  // ---------------------------------------------------------------- avisos e modais
+
+  function aviso(texto, tipo = 'info', ms = 4500) {
+    const a = el('div', { class: `aviso a-${tipo}`, text: texto });
+    $('#avisos').append(a);
+    setTimeout(() => a.classList.add('sumindo'), ms);
+    setTimeout(() => a.remove(), ms + 600);
+  }
+
+  let filaModais = Promise.resolve();
+  let modalAberto = 0;
+  // Pop-up aberto de dentro de outro (ex.: Adicionar fala) vai por cima, sem entrar na fila.
+  function modal(opcoes) {
+    if (opcoes.porCima) return abrirModal(opcoes);
+    const p = filaModais.then(() => abrirModal(opcoes));
+    filaModais = p.catch(() => {});
+    return p;
+  }
+  function abrirModal({ titulo, corpo, botoes = [{ texto: 'OK', valor: 'ok', primario: true }], validar, classe, aoAbrir, cancelar = 'cancelar' }) {
+    return new Promise((resolve) => {
+      modalAberto++;
+      fecharMenus();
+      const fundo = $('#fundo-modal');
+      const erro = el('div', { class: 'erro-modal', hidden: true });
+      const rodape = el('div', { class: 'rodape-modal' });
+      const caixa = el('form', { class: `modal janela95 ${classe || ''}`, novalidate: true },
+        el('div', { class: 'barra-titulo' }, el('span', { class: 'titulo-texto', text: titulo }),
+          el('span', { class: 'botoes-titulo' }, cancelar ? el('button', { type: 'button', class: 'bt-titulo', text: '×', title: 'Fechar', onclick: () => fechar(cancelar) }) : null)),
+        el('div', { class: 'corpo-modal' }, corpo),
+        erro, rodape);
+      const campos = () => {
+        const v = {};
+        for (const i of caixa.querySelectorAll('[name]')) {
+          if (i.type === 'radio') { if (i.checked) v[i.name] = i.value; }
+          else v[i.name] = i.type === 'checkbox' ? i.checked : i.value;
+        }
+        return v;
+      };
+      const mostrarErro = (t) => { erro.textContent = t; erro.hidden = !t; };
+      let ocupado = false;
+      async function fechar(valor) {
+        if (ocupado) return;
+        const c = campos();
+        if (validar && valor !== cancelar) {
+          ocupado = true;
+          caixa.classList.add('ocupado');
+          let ok = false;
+          try { ok = await validar(valor, c, mostrarErro); } catch (e) { mostrarErro(String(e.message || e)); }
+          ocupado = false;
+          caixa.classList.remove('ocupado');
+          if (!ok) return;
+        }
+        caixa.remove();
+        modalAberto--;
+        if (!fundo.childElementCount) fundo.hidden = true;
+        document.removeEventListener('keydown', tecla, true);
+        resolve({ botao: valor, campos: c });
+        setTimeout(() => { if (!modalAberto && janelas.get(focoChave)) janelas.get(focoChave).entrada.focus(); }, 0);
+      }
+      function tecla(e) { if (e.key === 'Escape' && cancelar && fundo.lastElementChild === caixa) { e.stopPropagation(); fechar(cancelar); } }
+      for (const b of botoes) {
+        rodape.append(el('button', { type: b.primario ? 'submit' : 'button', class: `bt95${b.primario ? ' primario' : ''}`, text: b.texto, onclick: (e) => { e.preventDefault(); fechar(b.valor); } }));
+      }
+      caixa.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (e.submitter && e.submitter.tagName === 'BUTTON' && !e.submitter.closest('.rodape-modal')) return;
+        const prim = botoes.find((b) => b.primario);
+        if (prim) fechar(prim.valor);
+      });
+      document.addEventListener('keydown', tecla, true);
+      fundo.append(caixa);
+      fundo.hidden = false;
+      if (aoAbrir) aoAbrir(caixa, fechar, mostrarErro);
+      const focoInicial = caixa.querySelector('[autofocus]') || caixa.querySelector('.corpo-modal input:not([type=checkbox]):not([type=radio]), .corpo-modal select, .corpo-modal textarea') || caixa.querySelector('button.primario');
+      if (focoInicial) setTimeout(() => focoInicial.focus(), 30);
+    });
+  }
+
+  function campoSenha(nome, rotulo) {
+    const input = el('input', { type: 'password', name: nome, autocomplete: 'off', spellcheck: 'false', maxlength: '300' });
+    const olho = el('button', { type: 'button', class: 'bt95 olho', title: 'Mostrar/esconder', text: '👁', onclick: () => { input.type = input.type === 'password' ? 'text' : 'password'; } });
+    return el('label', { class: 'campo' }, el('span', { text: rotulo }), el('div', { class: 'com-olho' }, input, olho));
+  }
+  function campoTexto(nome, rotulo, valor = '', extra = {}) {
+    return el('label', { class: 'campo' }, el('span', { text: rotulo }), el('input', { type: 'text', name: nome, value: valor, spellcheck: 'false', ...extra }));
+  }
+  const historicoCanal = () => (Number.isFinite(cfg.historicoCanal) ? cfg.historicoCanal : 10);
+
+  function check(nome, rotulo, marcado) {
+    return el('label', { class: 'check' }, el('input', { type: 'checkbox', name: nome, checked: !!marcado }), ' ', rotulo);
+  }
+
+  // ---------------------------------------------------------------- modo claro / escuro
+
+  // Temas: claro (Windows 95), suave (grafite, fácil pros olhos), escuro (terminal DOS)
+  // e mono (só branco no preto). O formato das janelas vem do data-modo (claro/escuro);
+  // as cores, do data-paleta.
+  const TEMAS = {
+    claro: { modo: 'claro', paleta: '', nome: 'Claro: Windows 95' },
+    suave: { modo: 'claro', paleta: 'suave', nome: 'Escuro suave: grafite, letra normal, mais fácil pros olhos' },
+    escuro: { modo: 'escuro', paleta: '', nome: 'Escuro: terminal DOS' },
+    mono: { modo: 'escuro', paleta: 'mono', nome: 'Monocromático: só branco no preto' },
+  };
+  const temaAtual = () => (cfg && TEMAS[cfg.modo] ? cfg.modo : (document.body.dataset.paleta || document.body.dataset.modo || 'claro'));
+  const ehEscuro = (tema) => tema !== 'claro';
+  function aplicarModo(tema) {
+    if (!TEMAS[tema]) tema = 'claro';
+    const T = TEMAS[tema];
+    document.body.dataset.modo = T.modo;
+    if (T.paleta) document.body.dataset.paleta = T.paleta; else delete document.body.dataset.paleta;
+    const escuro = ehEscuro(tema);
+    const b = $('#bt-modo');
+    if (b) {
+      $('.icone', b).textContent = escuro ? '☀' : '☾';
+      $('.rotulo', b).textContent = escuro ? 'Claro' : 'Escuro';
+      b.title = escuro ? 'Voltar pro Windows 95 (modo claro)' : 'Virar o tema escuro (escolha qual em Opções → Aparência)';
+    }
+  }
+  async function alternarModo() {
+    const atual = temaAtual();
+    const novo = ehEscuro(atual) ? 'claro' : (TEMAS[cfg.ultimoEscuro] ? cfg.ultimoEscuro : 'escuro');
+    aplicarModo(novo);
+    await salvarCfg(ehEscuro(atual) ? { modo: novo, ultimoEscuro: atual } : { modo: novo });
+  }
+
+  // O resto da aparência (Opções → Aparência).
+  function aplicarAparencia() {
+    const raiz = document.body;
+    raiz.classList.toggle('nicks-uma-cor', cfg.coresNicks === 'uma');
+    raiz.classList.toggle('sem-cores-mirc', cfg.coresMirc === false);
+    raiz.classList.toggle('sem-entradas', cfg.esconderEntradas === true);
+    raiz.classList.toggle('sem-hora', cfg.formatoHora === 'nenhuma');
+    raiz.classList.toggle('com-cor-meu-nick', !!cfg.corMeuNick);
+    if (cfg.corMeuNick) raiz.style.setProperty('--meu-nick', cfg.corMeuNick); else raiz.style.removeProperty('--meu-nick');
+    if (cfg.fonteChat) raiz.style.setProperty('--fonte-chat', cfg.fonteChat); else raiz.style.removeProperty('--fonte-chat');
+  }
+
+  // ---------------------------------------------------------------- fundo das conversas
+  // Papel de parede atrás das mensagens (igual o mIRC deixava). Fundo escuro = letras claras e
+  // vice-versa, seja qual for o tema: o CSS troca as cores só dentro da área de conversa.
+  const FUNDOS = {
+    '': { nome: 'Nenhum (a cor do tema)' },
+    'satirzinho-claro': { nome: 'Satirzinho claro', url: 'fundos/satirzinho-claro.png', tom: 'claro', cor: '#ffffff' },
+    'satirzinho-escuro': { nome: 'Satirzinho escuro', url: 'fundos/satirzinho-escuro.png', tom: 'escuro', cor: '#000000' },
+    meu: { nome: 'Uma imagem minha' },
+  };
+  let fundoMeu = null;   // { url, tom }
+
+  // Claro ou escuro: média da luminosidade da imagem reduzida pra 32x32.
+  function tomDaImagem(url) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = c.height = 32;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, 32, 32);
+        const d = ctx.getImageData(0, 0, 32, 32).data;
+        let soma = 0;
+        for (let i = 0; i < d.length; i += 4) soma += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+        resolve(soma / (d.length / 4) < 0.5 ? 'escuro' : 'claro');
+      };
+      img.onerror = () => resolve('claro');
+      img.src = url;
+    });
+  }
+
+  async function carregarFundoMeu() {
+    if (!P || !P.fundo) return null;
+    const r = await P.fundo.ler();
+    fundoMeu = r ? { url: r.url, tom: await tomDaImagem(r.url) } : null;
+    return fundoMeu;
+  }
+
+  function aplicarFundo() {
+    const raiz = document.body;
+    const qual = cfg.fundoJanelas || '';
+    let f = FUNDOS[qual];
+    if (qual === 'meu') f = fundoMeu ? { ...fundoMeu, cor: fundoMeu.tom === 'escuro' ? '#000000' : '#ffffff', veu: cfg.fundoVeu !== false } : null;
+    if (!f || !f.url) {
+      delete raiz.dataset.papel;
+      delete raiz.dataset.tomPapel;
+      raiz.style.removeProperty('--papel');
+      raiz.style.removeProperty('--papel-cor');
+      return;
+    }
+    raiz.dataset.papel = qual;
+    raiz.dataset.tomPapel = f.tom;
+    const veu = f.tom === 'escuro' ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.62)';
+    raiz.style.setProperty('--papel', (f.veu ? `linear-gradient(${veu}, ${veu}), ` : '') + `url("${f.url}")`);
+    raiz.style.setProperty('--papel-cor', f.cor);
+  }
+
+  // ---------------------------------------------------------------- menus e barra de ferramentas
+
+  let menuAberto = null;
+  function fecharMenus() {
+    menuAberto = null;
+    document.querySelectorAll('.menu-topo.aberto').forEach((m) => m.classList.remove('aberto'));
+    $('#menu-flutuante').hidden = true;
+  }
+
+  function itensDoMenu(lista) {
+    return lista.map((it) => {
+      if (it === '-') return el('hr');
+      const [texto, acao, opcoes = {}] = it;
+      const desabilitado = typeof opcoes.se === 'function' && !opcoes.se();
+      return el('button', {
+        type: 'button', class: `item-menu${opcoes.marcado ? ' marcado' : ''}`, disabled: desabilitado,
+        onclick: () => { fecharMenus(); acao(); },
+      }, el('span', { class: 'marca', text: opcoes.marcado && opcoes.marcado() ? '✓' : '' }), el('span', { text: texto }), el('span', { class: 'atalho', text: opcoes.atalho || '' }));
+    });
+  }
+
+  function abrirMenuFlutuante(x, y, lista, titulo) {
+    const m = $('#menu-flutuante');
+    m.replaceChildren(...(titulo ? [el('div', { class: 'menu-titulo', text: titulo })] : []), ...itensDoMenu(lista));
+    m.hidden = false;
+    m.style.left = Math.min(x, innerWidth - m.offsetWidth - 6) + 'px';
+    m.style.top = Math.min(y, innerHeight - m.offsetHeight - 6) + 'px';
+  }
+
+  const conectada = () => !!(redeFoco() && redeFoco().irc.registrado);
+  const emCanalOuPv = () => { const b = bufferFoco(); return !!(b && b.tipo !== 'status'); };
+  const emCanal = () => { const b = bufferFoco(); return !!(b && b.tipo === 'canal'); };
+
+  function definicaoMenus() {
+    return [
+      ['Arquivo', [
+        ['Conectar no SATIRISMO.ORG', () => conectarRede('satirismo', { manual: true }), { se: () => !redes.get('satirismo')?.irc.conectado }],
+        ['Outras redes / servidores...', () => dialogoServidores()],
+        ['Enviar arquivo...', () => escolherArquivo(bufferFoco()), { se: emCanalOuPv }],
+        '-',
+        ['Desconectar desta rede', () => desconectarRede(redeFoco()), { se: () => !!redeFoco()?.irc.conectado }],
+        ['Reconectar esta rede', () => reconectar(redeFoco()), { se: () => !!redeFoco() }],
+        '-',
+        ['Opções...', () => dialogoOpcoes(), { atalho: 'Alt+O' }],
+        '-',
+        ['Sair', sairDeVez],
+      ]],
+      ['Exibir', [
+        ['Tema escuro', alternarModo, { marcado: () => ehEscuro(temaAtual()) }],
+        '-',
+        ['Árvore de janelas', () => alternarParte('arvore'), { marcado: () => cfg.esconderArvore !== true }],
+        ['Abas de janelas', () => alternarParte('abas'), { marcado: () => cfg.esconderAbas !== true }],
+        ['Lista de apelidos nos canais', () => alternarParte('nicks'), { marcado: () => cfg.esconderNicks !== true }],
+        '-',
+        ['Letra maior', () => tamanhoLetra(1), { atalho: 'Ctrl++' }],
+        ['Letra menor', () => tamanhoLetra(-1), { atalho: 'Ctrl+-' }],
+      ]],
+      ['Canais', [
+        ['Explorar canais desta rede...', () => abrirExplorador(redeFoco()), { se: conectada }],
+        ['Entrar num canal...', () => pedirCanal(), { se: conectada }],
+        ['Central do canal...', () => centralDoCanal(), { se: emCanal }],
+        ['Sons liberados no canal (sem +C)', () => { const b = bufferFoco(); const c = b.rede.irc.canal(b.nome); COMANDOS[(c && (c.modos || '').includes('C')) ? 'comsom' : 'semsom']([]); }, { se: emCanal, marcado: () => { const b = bufferFoco(); const c = b && b.tipo === 'canal' && b.rede.irc.canal(b.nome); return !!c && !(c.modos || '').includes('C'); } }],
+        '-',
+        ['Sair deste canal', () => { const b = bufferFoco(); if (b && b.tipo === 'canal') b.rede.irc.sairCanal(b.nome, M.saida()); }, { se: emCanal }],
+      ]],
+      ['Ferramentas', [
+        ['Macros...', () => dialogoMacros(), { atalho: 'Alt+M' }],
+        ['Personagens do Satirismo...', () => dialogoPersonagens(), { atalho: 'Alt+P' }],
+        ['ASCII emojis...', () => popupAscii()],
+        '-',
+        ['Tocando agora (/np)', () => tocandoAgora(), { se: emCanalOuPv }],
+        [ausencia.ativo ? 'Voltar do modo ausente' : 'Ficar ausente...', () => (ausencia.ativo ? voltar() : popupAusente()), { se: conectada }],
+        '-',
+        ['Ouvir o modem de novo', () => SOM.modem(cfg.somModem)],
+      ]],
+      ['Comandos', [
+        ['Slap (a truta)', () => COMANDOS.slap([]), { se: emCanalOuPv }],
+        ['Zoar alguém', () => COMANDOS.zoar([]), { se: emCanalOuPv }],
+        ['Arco-íris...', () => dialogoArco(), { se: emCanalOuPv }],
+        ['Rolar dado', () => COMANDOS.dado([]), { se: emCanalOuPv }],
+        ['Cara ou coroa', () => COMANDOS.moeda([]), { se: emCanalOuPv }],
+        '-',
+        ['Trocar apelido...', () => pedirNick(), { se: conectada }],
+        ['Registrar meu apelido...', () => popupRegistro(redeFoco(), true), { se: () => conectada() && redeFoco().def.ergo && !redeFoco().irc.conta }],
+        ['Identificar no NickServ...', () => identificarNickServ(redeFoco()), { se: conectada }],
+        ['Para nerds (avançado)...', () => dialogoNerd((redeFoco() || { id: 'satirismo' }).id)],
+      ]],
+      ['Janela', [
+        ...itensOrganizador(),
+        '-',
+        ['Minimizar a janela em foco', () => minimizar(focoChave), { se: () => !!focoChave }],
+        ['Fechar a janela em foco', () => fecharJanela(focoChave), { se: () => !!focoChave }],
+        ['Sair do canal / fechar a conversa em foco', () => { const b = bufferFoco(); if (b) fecharBuffer(b.chave); }, { se: emCanalOuPv }],
+        ['Próxima janela', () => proximaJanela(1), { atalho: 'Ctrl+Tab' }],
+        ...(buffers.size ? ['-'] : []),
+        ...[...buffers.values()].slice(0, 30).map((b, i) => [`${i < 9 ? i + 1 + '  ' : ''}${b.tipo === 'status' ? 'Status: ' + b.rede.def.nome : b.nome}`, () => abrir(b.chave), { marcado: () => b.chave === focoChave }]),
+      ]],
+      ['Ajuda', [
+        ['Comandos e atalhos', () => popupAjuda(), { atalho: 'F1' }],
+        ['Mandar feedback (bug, ideia, xingamento)...', () => abrirFeedback()],
+        ['Procurar versão nova...', () => procurarAtualizacao()],
+        ['Aviso: só pra maiores de 18', () => mostrarAvisoDeIdade()],
+        ['Sobre o SatirIRC', () => popupSobre()],
+      ]],
+    ];
+  }
+
+  function montarMenus() {
+    const nav = $('#menus');
+    nav.querySelectorAll('.menu-topo').forEach((m) => m.remove());
+    for (const [nome] of definicaoMenus()) {
+      const lista = el('div', { class: 'lista-menu' });
+      const topo = el('div', { class: 'menu-topo' },
+        el('button', {
+          type: 'button', class: 'rotulo-menu', text: nome,
+          onclick: (e) => { e.stopPropagation(); if (menuAberto === nome) fecharMenus(); else abrirMenu(topo, nome, lista); },
+          onmouseenter: () => { if (menuAberto && menuAberto !== nome) abrirMenu(topo, nome, lista); },
+        }), lista);
+      nav.append(topo);
+    }
+  }
+  function abrirMenu(topo, nome, lista) {
+    fecharMenus();
+    menuAberto = nome;
+    // Recria na hora: os itens dependem do estado (conectado, ausente...).
+    const def = definicaoMenus().find(([n]) => n === nome);
+    lista.replaceChildren(...itensDoMenu(def[1]));
+    topo.classList.add('aberto');
+  }
+
+  function botaoFerramenta(id, icone, rotulo, titulo, acao, comRotulo = true) {
+    return el('button', { type: 'button', id, class: `bt-ferramenta${comRotulo ? '' : ' so-icone'}`, title: titulo, onclick: acao },
+      el('span', { class: 'icone', text: icone }), comRotulo ? el('span', { class: 'rotulo', text: rotulo }) : null);
+  }
+  const sep = () => el('span', { class: 'sep-ferramenta' });
+
+  function montarFerramentas() {
+    const barra = $('#ferramentas');
+    barra.replaceChildren(
+      botaoFerramenta('bt-conectar', '⚡', 'Conectar', 'Redes e servidores: escolher a rede e conectar', () => dialogoServidores((redeFoco() || { id: 'satirismo' }).id)),
+      botaoFerramenta('bt-canais', '📺', 'Canais', 'Explorar os canais desta rede', () => abrirExplorador(redeFoco())),
+      botaoFerramenta('bt-opcoes', '⚙', 'Opções', 'Opções (Alt+O)', () => dialogoOpcoes()),
+      sep(),
+      botaoFerramenta('bt-ausente', '💤', 'Ausente', 'Ficar ausente / voltar', () => (ausencia.ativo ? voltar() : popupAusente())),
+      botaoFerramenta('bt-np', '♫', 'Tocando', 'Contar o que você tá ouvindo', () => tocandoAgora()),
+      botaoFerramenta('bt-macros', '⌨', 'Macros', 'Seus macros e as zoeiras prontas', (e) => menuMacros(e.currentTarget)),
+      botaoFerramenta('bt-personagens', '🎭', 'Personagens', 'Falas dos personagens do Satirismo (Alt+P)', () => dialogoPersonagens()),
+      botaoFerramenta('bt-ascii', '(ツ)', 'ASCII', 'ASCII emojis', () => popupAscii()),
+      sep(),
+      botaoFerramenta('bt-organizar', '⊞', 'Organizar ▾', 'Organizar as janelas: cascata, lado a lado, grade, canal + conversas...', (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        abrirMenuFlutuante(r.left, r.bottom, itensOrganizador(), 'Organizar janelas');
+      }),
+      botaoFerramenta('bt-cascata', '❐', 'Cascata', 'Cascata', () => organizar('cascata'), false),
+      botaoFerramenta('bt-grade', '⊞', 'Grade', 'Grade (lado a lado)', () => organizar('grade'), false),
+      sep(),
+      botaoFerramenta('bt-modo', '☾', 'Escuro', '', alternarModo),
+      botaoFerramenta('bt-feedback', '📣', 'Feedback', 'Deu pau? Quer alguma coisa nova? Manda pro Zaro (com print da tela)', () => abrirFeedback()),
+      botaoFerramenta('bt-ajuda', '?', 'Ajuda', 'Comandos e atalhos (F1)', () => popupAjuda(), false),
+    );
+    aplicarModo(temaAtual());
+  }
+
+  function menuMacros(botao) {
+    const r = botao.getBoundingClientRect();
+    const meus = (cfg.macros || []).map((m) => [`${m.nome}${m.tecla ? '' : ''}`, () => rodarMacro(m), { atalho: m.tecla || '' }]);
+    abrirMenuFlutuante(r.left, r.bottom, [
+      ...(meus.length ? meus : [['(nenhum macro seu ainda)', () => dialogoMacros()]]),
+      '-',
+      ['Criar / editar meus macros...', () => dialogoMacros()],
+      '-',
+      ['🐟 Slap', () => COMANDOS.slap([])],
+      ['🔥 Zoar', () => COMANDOS.zoar([])],
+      ['🌈 Arco-íris...', () => dialogoArco()],
+      ['🎲 Dado', () => COMANDOS.dado([])],
+      ['🪙 Cara ou coroa', () => COMANDOS.moeda([])],
+      ['🎱 Bola 8...', () => pedirTexto('Bola 8 satírica', 'Qual a pergunta?', (t) => COMANDOS['8ball']([], t))],
+    ], 'Macros');
+  }
+
+  function alternarParte(parte) {
+    const chave = { arvore: 'esconderArvore', abas: 'esconderAbas', nicks: 'esconderNicks' }[parte];
+    salvarCfg({ [chave]: !cfg[chave] });
+    aplicarPartes();
+  }
+  function aplicarPartes() {
+    document.body.classList.toggle('sem-arvore', !!cfg.esconderArvore);
+    document.body.classList.toggle('sem-abas', !!cfg.esconderAbas);
+    document.body.classList.toggle('sem-nicks', !!cfg.esconderNicks);
+  }
+  function tamanhoLetra(d) {
+    const t = Math.min(24, Math.max(11, (cfg.tamLetra || 14) + d));
+    salvarCfg({ tamLetra: t });
+    document.documentElement.style.setProperty('--tam', t + 'px');
+  }
+
+  // ---------------------------------------------------------------- sons
+
+  const velho = (tempo) => tempo && Date.now() - new Date(tempo).getTime() > 15000; // histórico, não é agora
+
+  // Bipe só quando faz sentido:
+  // - não durante a conexão (o bot dando oi, o histórico do canal);
+  // - não pra mensagem antiga (replay de histórico);
+  // - privado só se a pessoa quer bipe em privado, e nunca na conversa que já está aberta na frente.
+  function deveBipar(r, destino, { pv, tempo }) {
+    if (cfg.som === false) return false;
+    if (Date.now() < (r.silencioAte || 0) || velho(tempo)) return false;
+    const onde = cfg.bipeOnde || 'tudo';
+    if (pv) {
+      if (onde === 'canal') return false;
+      if (destino && destino.chave === focoChave && document.hasFocus()) return false;
+    } else if (onde === 'pv') return false;
+    return true;
+  }
+
+  let meusSons = [];
+  async function listarMeusSons() {
+    meusSons = (P && P.sons) ? await P.sons.listar() : [];
+    return meusSons;
+  }
+  // Nome do /som -> chave tocável: primeiro os clipes do Satirismo, depois os da pessoa.
+  async function chaveDoSom(nome) {
+    if (!nome) return null;
+    const clip = SOM.CLIPES.find((c) => c.id === nome);
+    if (clip) return 'clip:' + clip.id;
+    const meu = (await listarMeusSons()).find((f) => SOM.nomeCurto(f) === nome);
+    return meu ? 'meu:' + meu : null;
+  }
+
+  // ---------------------------------------------------------------- conexão
+
+  async function conectarRede(id, { manual = false } = {}) {
+    const def = defRede(id);
+    if (!def) { aviso('Rede desconhecida: ' + id, 'erro'); return; }
+    const r = criarRede(def);
+    clearTimeout(r.timer);
+    if (manual || !r.jaTocou) { if (cfg.modem !== false) SOM.modem(cfg.somModem); r.jaTocou = true; }
+    r.silencioAte = Date.now() + 30000; // bot dando oi e histórico do canal não bipam
+    const senha = await armazenamento.lerSenha(r.id);
+    r.senhaErradaAgora = false;
+    r.estado = 'discando...';
+    const st = statusDe(r);
+    linha(st, { tipo: 'eu', texto: `Conectando em ${def.host}:${def.porta}${def.tls === false ? '' : ' (TLS)'} como ${cfg.nick}${senha ? ', com senha' : ''}...` });
+    if (manual && !janelas.has(st.chave)) abrir(st.chave, { semFoco: true });
+    desenharNavegacao();
+    atualizarBarra();
+    const av = avancadoDe(r.id);
+    const senhaServidor = await armazenamento.lerSenha(r.id + ':pass');
+    r.altsUsados = new Set();
+    r.irc.conectar({
+      nick: r.nickTentativa || av.apelido || cfg.nick, senha, nomeReal: av.nomeReal || cfg.nomeReal,
+      usuario: av.usuario, senhaServidor, conta: av.conta, login: av.login,
+    });
+    return r;
+  }
+
+  function desconectarRede(r) {
+    if (!r) return;
+    clearTimeout(r.timer);
+    r.irc.sair(M.saida());
+  }
+  function reconectar(r) {
+    if (!r) return;
+    clearTimeout(r.timer);
+    if (r.irc.conectado) { r.irc.sair(M.saida()); setTimeout(() => conectarRede(r.id, { manual: true }), 900); }
+    else conectarRede(r.id, { manual: true });
+  }
+
+  function agendarReconexao(r) {
+    clearTimeout(r.timer);
+    const espera = [3, 8, 20, 45, 90][Math.min(r.tentativas, 4)];
+    r.tentativas++;
+    r.estado = `caiu, tentando de novo em ${espera}s`;
+    linha(statusDe(r), { tipo: 'info', texto: `Tentando de novo em ${espera} segundos...` });
+    r.timer = setTimeout(() => conectarRede(r.id), espera * 1000);
+    desenharNavegacao();
+    atualizarBarra();
+  }
+
+  // ---------------------------------------------------------------- eventos de IRC (por rede)
+
+  function ligarEventos(r) {
+    const irc = r.irc;
+    const st = () => statusDe(r);
+
+    irc.on('estado', (e) => {
+      if (e.estado === 'conectando') r.estado = 'discando...';
+      else if (e.estado === 'negociando') r.estado = 'entrando...';
+      else if (e.estado === 'desconectado') {
+        r.estado = 'desconectado';
+        for (const b of buffers.values()) {
+          if (b.rede !== r) continue;
+          if (b.tipo === 'canal') b.ativoNoCanal = false;
+          linha(b, { tipo: 'erro', texto: `Desconectado: ${e.motivo || 'sem motivo'}` });
+        }
+        if (/certificado/.test(e.motivo || '') && !r.def.inseguro) {
+          linha(st(), { tipo: 'erro', texto: 'Dá pra conectar mesmo assim em Redes → editar a rede → "aceitar certificado inválido". A conversa continua cifrada, só não dá pra provar que é o servidor certo.' });
+        } else if (!e.deVez && !r.segurar) agendarReconexao(r);
+      }
+      redesenharRede(r);
+    });
+
+    irc.on('registrado', (e) => {
+      r.tentativas = 0;
+      r.estado = 'conectado';
+      linha(st(), { tipo: 'eu', texto: `Pronto! Você entrou em ${r.def.nome} como ${e.nick}.` });
+      if (r.def.padrao && !avancadoDe(r.id).apelido && minusculo(e.nick) !== minusculo(cfg.nick) && !e.nick.includes('|')) salvarCfg({ nick: e.nick });
+      redesenharRede(r);
+    });
+
+    irc.on('motd', (e) => { for (const l of e.linhas) linha(st(), { tipo: 'motd', texto: l }); });
+
+    irc.on('pronto', async () => {
+      r.silencioAte = Date.now() + 10000;
+      // Coisas de nerd primeiro: NickServ, modos e comandos ao conectar (OPER e afins).
+      const av = avancadoDe(r.id);
+      if (irc.precisaIdentificar()) {
+        linha(st(), { tipo: 'info', texto: `Identificando no NickServ como ${irc.contaLogin || irc.nick}...` });
+        irc.identificar(irc.senha);
+      }
+      if (av.modos) irc.enviar(`MODE ${irc.nick} ${av.modos}`);
+      const cmds = await lerComandosAoConectar(r.id);
+      if (cmds.length) {
+        linha(st(), { tipo: 'info', texto: `Rodando ${cmds.length === 1 ? '1 comando' : cmds.length + ' comandos'} ao conectar.` });
+        for (const c of cmds) processar(c.startsWith('/') ? c : '/raw ' + c, st());
+      }
+      const salvos = (cfg.canais && cfg.canais[r.id]) || r.def.canais || [];
+      for (const c of salvos) irc.entrar(c);
+      if (ausencia.ativo) irc.ficarAusente(ausencia.motivo.msg);
+      const abrirLista = !salvos.length || (r.def.padrao && cfg.primeiraVez);
+      setTimeout(async () => {
+        if (!irc.registrado) return;
+        if (r.def.ergo && !irc.conta && !r.registroOferecido) { r.registroOferecido = true; await popupRegistro(r, false); }
+        if (r.def.padrao && cfg.primeiraVez) await salvarCfg({ primeiraVez: false });
+        if (abrirLista && irc.registrado) abrirExplorador(r);
+      }, 1500);
+    });
+
+    irc.on('logado', (e) => {
+      if (e.conta) linha(st(), { tipo: 'eu', texto: `Logado na conta ${e.conta}. Ninguém usa seu apelido sem a senha.` });
+      atualizarBarra();
+    });
+
+    irc.on('nick-recusado', async (e) => {
+      const pend = ausencia.porRede[r.id];
+      if (pend && pend.nickPedido) { falhouNickAusente(r, e.texto); return; }
+      if (!e.antesDeEntrar) {
+        info(null, `Não deu pra usar o apelido ${e.nick}: ${e.texto}`, 'erro');
+        if (!irc.conta || minusculo(irc.conta) !== minusculo(e.nick)) info(null, `Se o ${e.nick} é seu: Ferramentas → Identificar no NickServ com a conta ${e.nick}, e depois /nick ${e.nick} de novo.`);
+        return;
+      }
+      if (!r.def.ergo) {
+        // Redes de fora: tenta o apelido alternativo e depois com número, sem encher o saco.
+        r.altsUsados = r.altsUsados || new Set();
+        r.altsUsados.add(minusculo(e.nick));
+        const base = avancadoDe(r.id).apelido || cfg.nick;
+        const alt = [...(avancadoDe(r.id).apelidosAlt || []), cfg.nickAlt].find((n) => n && !r.altsUsados.has(minusculo(n)))
+          || `${base.slice(0, 26)}${Math.floor(Math.random() * 900 + 100)}`;
+        linha(st(), { tipo: 'info', texto: `${e.nick} está ocupado aqui. Tentando ${alt}...` });
+        irc.nickDesejado = alt;
+        irc.trocarNick(alt);
+        return;
+      }
+      if (r.senhaErradaAgora) return;
+      r.segurar = true;
+      const res = await modal({
+        titulo: `O apelido ${e.nick} já tem dono`,
+        cancelar: null,
+        corpo: el('div', { class: 'com-icone' }, el('div', { class: 'icone-grande', text: '⚠' }), el('div', {},
+          el('p', {}, el('b', { text: e.nick }), ' já está registrado ou tem alguém usando agora.'),
+          el('p', { text: 'Se é seu, coloca a senha. Se não é, escolhe outro (e para de se passar pelos outros).' }))),
+        botoes: [{ texto: 'É meu, tenho a senha', valor: 'meu', primario: true }, { texto: 'Usar outro apelido', valor: 'outro' }],
+      });
+      if (res.botao === 'meu') await pedirSenhaEReconectar(r, e.nick);
+      else await escolherOutroNick(r, e.nick);
+      r.segurar = false;
+    });
+
+    irc.on('senha-errada', async () => {
+      r.senhaErradaAgora = true;
+      r.segurar = true;
+      if (!r.def.ergo) {
+        linha(st(), { tipo: 'erro', texto: 'A senha guardada pra esta rede não funcionou. Ferramentas → Identificar no NickServ pra tentar outra.' });
+        await armazenamento.salvarSenha(null, r.id);
+        r.segurar = false;
+        return;
+      }
+      const res = await modal({
+        titulo: 'A senha não bateu',
+        cancelar: null,
+        corpo: el('div', { class: 'com-icone' }, el('div', { class: 'icone-grande', text: '⛔' }), el('div', {},
+          el('p', {}, 'O servidor recusou a senha guardada pro apelido ', el('b', { text: cfg.nick }), '.'),
+          el('p', { class: 'dica', text: 'Cuidado: depois de 3 tentativas erradas o servidor te faz esperar 1 minuto. Esqueceu a senha? Entra com outro apelido e pede pro Zaro.' }))),
+        botoes: [{ texto: 'Digitar a senha de novo', valor: 'senha', primario: true }, { texto: 'Usar outro apelido', valor: 'outro' }],
+      });
+      if (res.botao === 'senha') await pedirSenhaEReconectar(r, cfg.nick);
+      else { await armazenamento.salvarSenha(null, r.id); await escolherOutroNick(r, cfg.nick); }
+      r.senhaErradaAgora = false;
+      r.segurar = false;
+    });
+
+    irc.on('registro', (e) => { if (r.esperandoRegistro) r.esperandoRegistro(e); });
+
+    irc.on('msg', (m) => {
+      if (m.doServidor && /wait .* before you can use \/LIST/i.test(m.texto)) {
+        const s = /You have ([\d.]+)s left/i.exec(m.texto);
+        esperaLista(r, s ? Math.ceil(Number(s[1])) : 60);
+        return;
+      }
+      let destino;
+      const servico = m.tipo === 'notice' && ['nickserv', 'chanserv', 'hostserv', 'histserv', 'global', 'memoserv', 'operserv'].includes(minusculo(m.de));
+      if (m.canal) destino = buffer(r, m.canal, 'canal');
+      else if (m.doServidor || m.alvo === '*') destino = st();
+      else if (m.tipo === 'notice') destino = (bufferFoco() && bufferFoco().rede === r) ? bufferFoco() : st();
+      else {
+        const nome = m.proprio ? m.alvo : m.de;
+        const novo = !acharBuffer(r, nome);
+        destino = buffer(r, nome, 'pv');
+        // Conversa nova abre janela sozinha (igual o mIRC), sem roubar o foco de quem está digitando.
+        if (novo && !m.proprio && cfg.abrirPvSozinho !== false) abrir(destino.chave, { semFoco: true });
+      }
+      const mencaoCanal = !m.proprio && !!m.canal && !m.doServidor && ehMencao(r, m.texto);
+      const pvRecebido = !m.proprio && !m.canal && !m.doServidor && m.tipo !== 'notice' && !servico;
+      linha(destino, { tipo: m.tipo === 'privmsg' ? 'msg' : m.tipo, nick: m.doServidor ? '' : m.de, texto: m.texto, tempo: m.tempo, proprio: m.proprio, mencao: mencaoCanal });
+      if (mencaoCanal || pvRecebido) {
+        if (deveBipar(r, destino, { pv: pvRecebido, tempo: m.tempo })) SOM.bip(cfg.somBip);
+        if (P) P.chamarAtencao(m.canal ? `${m.de} em ${m.canal}` : `${m.de} (privado)`, semFormatacao(m.texto));
+        if (ausencia.ativo && pvRecebido && !ausencia.respondidos.has(r.id + minusculo(m.de))) {
+          ausencia.respondidos.add(r.id + minusculo(m.de));
+          irc.mensagem(m.de, `[resposta automática] ${irc.nick.replace(/\|.*/, '')} está ausente: ${ausencia.motivo.msg}`, 'notice');
+        }
+      }
+    });
+
+    irc.on('entrei', (e) => {
+      const b = buffer(r, e.canal, 'canal');
+      b.nome = e.canal;
+      b.ativoNoCanal = true;
+      linha(b, { tipo: 'eu', texto: `Agora você está em ${e.canal}` });
+      const lista = (cfg.canais && cfg.canais[r.id]) || [];
+      if (!lista.map(minusculo).includes(minusculo(e.canal))) salvarCfg({ canais: { ...(cfg.canais || {}), [r.id]: [...lista, e.canal] } });
+      if (r.entrarAbrindo.delete(minusculo(e.canal))) abrir(b.chave);
+      else if (!janelas.has(b.chave)) abrir(b.chave, { semFoco: !!focoChave && buffers.get(focoChave)?.tipo !== 'status' });
+      irc.enviar(`MODE ${e.canal}`);
+      irc.pedirHistorico(e.canal, historicoCanal());
+      desenharNavegacao();
+    });
+
+    // O que rolou no canal antes de entrar (CHATHISTORY). Na reconexão só entra o que ainda não
+    // está na tela: o que é mais novo que a última mensagem que a janela já tem.
+    irc.on('historico', (e) => {
+      const b = buffer(r, e.canal, 'canal');
+      let ultima = 0;
+      for (let i = b.linhas.length - 1; i >= 0; i--) {
+        const l = b.linhas[i];
+        if (['msg', 'acao', 'notice'].includes(l.tipo)) { ultima = +l.tempo; break; }
+      }
+      const novas = e.msgs.filter((m) => !m.doServidor && +m.tempo > ultima).sort((a, b2) => a.tempo - b2.tempo);
+      if (!novas.length) return;
+      const qual = ultima ? 'o que rolou enquanto você estava fora' : (novas.length === 1 ? 'a última mensagem' : `as últimas ${novas.length} mensagens`);
+      linha(b, { tipo: 'info', texto: `\x0314— ${qual} em ${e.canal} —\x0F`, antiga: true });
+      for (const m of novas) linha(b, { tipo: m.tipo === 'privmsg' ? 'msg' : m.tipo, nick: m.de, texto: m.texto, tempo: m.tempo, proprio: m.proprio, antiga: true });
+      linha(b, { tipo: 'info', texto: '\x0314— agora —\x0F', antiga: true });
+    });
+    r.entrarAbrindo = new Set();
+
+    irc.on('entrou', (e) => {
+      if (irc.souEu(e.nick)) return;
+      const b = buffer(r, e.canal, 'canal');
+      linha(b, { tipo: 'entrou', texto: `${e.nick} entrou${r.def.ergo && !e.conta ? ' (sem registro)' : ''}` });
+      redesenhar(b);
+    });
+
+    irc.on('saiu', (e) => {
+      const b = acharBuffer(r, e.canal);
+      if (e.eu) {
+        const lista = (cfg.canais && cfg.canais[r.id]) || [];
+        salvarCfg({ canais: { ...(cfg.canais || {}), [r.id]: lista.filter((c) => minusculo(c) !== minusculo(e.canal)) } });
+        if (b) { b.ativoNoCanal = false; linha(b, { tipo: 'saiu', texto: `Você saiu de ${e.canal}` }); }
+      } else if (b) {
+        linha(b, { tipo: 'saiu', texto: `${e.nick} saiu${e.motivo ? ` (${e.motivo})` : ''}` });
+      }
+      if (b) redesenhar(b);
+      desenharNavegacao();
+    });
+
+    irc.on('chutado', (e) => {
+      const b = buffer(r, e.canal, 'canal');
+      if (e.eu) {
+        b.ativoNoCanal = false;
+        linha(b, { tipo: 'erro', texto: `${e.por} te chutou de ${e.canal}${e.motivo ? ` (${e.motivo})` : ''}. Pra voltar: /join ${e.canal}, se tiver coragem.` });
+        if (cfg.som !== false) SOM.bip(cfg.somBip);
+      } else {
+        linha(b, { tipo: 'saiu', texto: `${e.nick} foi chutado por ${e.por}${e.motivo ? ` (${e.motivo})` : ''}` });
+      }
+      redesenhar(b);
+      desenharNavegacao();
+    });
+
+    irc.on('quitou', (e) => {
+      for (const c of e.canais) { const b = acharBuffer(r, c); if (b) { linha(b, { tipo: 'saiu', texto: `${e.nick} desconectou${e.motivo ? ` (${e.motivo})` : ''}` }); redesenhar(b); } }
+      const pv = acharBuffer(r, e.nick);
+      if (pv) linha(pv, { tipo: 'saiu', texto: `${e.nick} desconectou${e.motivo ? ` (${e.motivo})` : ''}` });
+    });
+
+    irc.on('nick', (e) => {
+      const texto = e.eu ? `Agora você é ${e.novo}` : `${e.velho} agora é ${e.novo}`;
+      for (const c of e.canais) { const b = acharBuffer(r, c); if (b) { linha(b, { tipo: e.eu ? 'eu' : 'info', texto }); redesenhar(b); } }
+      const pv = acharBuffer(r, e.velho);
+      if (pv && pv.tipo === 'pv') {
+        const velha = pv.chave;
+        buffers.delete(velha);
+        pv.nome = e.novo;
+        pv.chave = chaveDe(r.id, e.novo);
+        buffers.set(pv.chave, pv);
+        const jv = janelas.get(velha);
+        if (jv) { janelas.delete(velha); jv.chave = pv.chave; janelas.set(pv.chave, jv); }
+        if (focoChave === velha) focoChave = pv.chave;
+        linha(pv, { tipo: 'info', texto });
+        redesenhar(pv);
+      }
+      if (e.eu) {
+        const pend = ausencia.porRede[r.id];
+        if (pend && pend.nickPedido && minusculo(e.novo) === minusculo(pend.nickPedido)) pend.nickPedido = null;
+        else if (!ausencia.ativo && !e.novo.includes('|') && r.def.padrao) salvarCfg({ nick: e.novo });
+        if (!e.canais.length) linha(st(), { tipo: 'eu', texto });
+      }
+      redesenharRede(r);
+    });
+
+    irc.on('topico', (e) => {
+      const b = buffer(r, e.canal, 'canal');
+      linha(b, { tipo: 'topico', texto: e.mudou ? `${e.por} mudou o assunto para: ${e.topico}` : `Assunto: ${e.topico}` });
+      redesenhar(b);
+    });
+
+    irc.on('modo', (e) => {
+      const b = acharBuffer(r, e.canal);
+      if (b) { linha(b, { tipo: 'info', texto: `${e.por} mudou os modos: ${e.modos}` }); redesenhar(b); }
+    });
+    irc.on('modos-canal', (e) => { const b = acharBuffer(r, e.canal); if (b) redesenhar(b, ['titulo']); });
+    irc.on('nomes', (e) => { const b = acharBuffer(r, e.canal); if (b) redesenhar(b); });
+    irc.on('ausencia', () => { for (const b of buffers.values()) if (b.rede === r && b.tipo === 'canal') redesenhar(b, ['nicks']); });
+
+    irc.on('ele-ausente', (e) => {
+      const b = acharBuffer(r, e.nick) || bufferFoco();
+      linha(b, { tipo: 'info', texto: `${e.nick} está ausente: ${e.motivo}` });
+    });
+
+    irc.on('p2p', (e) => { if (P2P && !velho(e.tempo)) P2P.chegou(r.id, e.de, e.texto); });
+
+    irc.on('som', async (e) => {
+      const b = e.canal ? buffer(r, e.canal, 'canal') : buffer(r, e.proprio ? e.alvo : e.de, 'pv');
+      const nome = SOM.nomeCurto(e.arquivo || '');
+      linha(b, { tipo: 'acao', nick: e.de, texto: `14♪ ${nome}${e.texto ? ` ${e.texto}` : ''}`, tempo: e.tempo, proprio: e.proprio });
+      if (e.proprio) return;
+      const chave = await chaveDoSom(nome);
+      if (!chave) return oferecerSom(r, b, e, nome);
+      if (cfg.sonsDosOutros === false) return;
+      if (Date.now() < (r.silencioAte || 0) || velho(e.tempo)) return;
+      // Sem metralhadora: um /som por pessoa a cada 4 segundos.
+      r.ultimoSom ||= new Map();
+      const k = minusculo(e.de);
+      if (Date.now() - (r.ultimoSom.get(k) || 0) < 4000) return;
+      r.ultimoSom.set(k, Date.now());
+      SOM.tocar(chave, { maxMs: 12000 });
+    });
+
+    irc.on('whois', (w) => {
+      const partes = [`${w.nick} é ${w.user}@${w.host} (${semFormatacao(w.nome)})`];
+      if (w.conta) partes.push(`conta registrada: ${w.conta}`);
+      if (w.canais) partes.push(`está em: ${w.canais}`);
+      if (w.ocioso != null) partes.push(`parado faz ${formatarDuracao(w.ocioso)}`);
+      for (const l of w.linhas) partes.push(l);
+      const b = bufferFoco() && bufferFoco().rede === r ? bufferFoco() : st();
+      for (const p of partes) linha(b, { tipo: 'info', texto: p });
+    });
+
+    irc.on('convite', async (e) => {
+      if (cfg.som !== false) SOM.bip(cfg.somBip);
+      const res = await modal({
+        titulo: 'Convite',
+        corpo: el('p', {}, el('b', { text: e.de }), ' te chamou pra ', el('b', { text: e.canal }), ` (${r.def.nome}). Bora?`),
+        botoes: [{ texto: 'Entrar', valor: 'ok', primario: true }, { texto: 'Ignorar', valor: 'cancelar' }],
+      });
+      if (res.botao === 'ok') { r.entrarAbrindo.add(minusculo(e.canal)); irc.entrar(e.canal); }
+    });
+
+    irc.on('lista', (e) => {
+      if (!e.canais.length && r.explorador && r.explorador.esperando) return;
+      r.listaCache = e.canais.sort((a, b) => b.pessoas - a.pessoas);
+      if (r.explorador) r.explorador.atualizar(r.listaCache);
+    });
+
+    irc.on('lista-ban', (e) => { if (r.central && minusculo(r.central.canal) === minusculo(e.canal)) r.central.bans(e.bans); });
+
+    irc.on('erro', (e) => {
+      const pend = ausencia.porRede[r.id];
+      const ehNick = e.comando === 'NICK' || e.alvo === 'NICK' || ['432', '433', '435', '436', '437', '438', '447'].includes(e.codigo);
+      if (ehNick && /account name/i.test(e.texto || '') && irc.conta) {
+        // Ergo com force-nick-equals-account: logado, o apelido é a conta e pronto.
+        r.nickAmarrado = true;
+        if (pend && pend.nickPedido) { falhouNickAusente(r, null); return; }
+      }
+      if (pend && pend.nickPedido && ehNick) {
+        falhouNickAusente(r, e.texto);
+        return;
+      }
+      if (e.codigo === '442' && r.central) return;
+      const dicas = {
+        '403': ' (esse canal não existe; /join cria um novo)',
+        '404': ' (o canal não deixa você falar; talvez precise registrar o apelido)',
+        '474': ' (você está banido desse canal. Parabéns.)',
+        '475': ' (o canal tem senha: /join #canal senha)',
+        '477': ' (precisa registrar o apelido pra entrar aqui)',
+        '482': ' (precisa ser @ do canal pra isso)',
+        '401': ' (ninguém com esse apelido online)',
+      };
+      const b = bufferFoco() && bufferFoco().rede === r ? bufferFoco() : st();
+      if (ehNick && /account name as your nickname/i.test(e.texto || '')) {
+        // Ergo: conta com "sempre conectado" (always-on) fica presa ao próprio nome, mesmo com a
+        // regra geral desligada. A pessoa escolhe: trocar de apelido ou ficar sempre no canal.
+        linha(b, { tipo: 'erro', texto: `O servidor não deixou trocar de apelido: logado na conta ${irc.conta || 'sua'}, o apelido tem que ser o nome da conta. Quase sempre é o "sempre conectado" (always-on) ligado. Pra poder trocar: /msg NickServ SET always-on false (aí, fechando o app, você sai do canal). Pra conferir: /msg NickServ GET always-on` });
+        return;
+      }
+      linha(b, { tipo: 'erro', texto: `${e.alvo ? e.alvo + ': ' : ''}${e.texto}${dicas[e.codigo] || ''}` });
+    });
+
+    irc.on('status', (e) => linha(st(), { tipo: e.tipo === 'erro' ? 'erro' : 'info', texto: e.texto, tempo: e.tempo }));
+    irc.on('eu-ausente', atualizarBarra);
+  }
+
+  function ehMencao(r, texto) {
+    if (!r.irc.nick) return false;
+    const base = r.irc.nick.replace(/\|.*/, '');
+    const re = new RegExp(`(^|[^\\w])${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\w]|$)`, 'i');
+    return re.test(semFormatacao(texto));
+  }
+
+  // ---------------------------------------------------------------- apelido, senha e registro (Satirismo)
+
+  async function pedirSenhaEReconectar(r, nick) {
+    const res = await modal({
+      titulo: `Senha do ${nick}`,
+      corpo: el('div', {}, campoSenha('senha', 'Senha'), el('p', { class: 'dica', text: P && P.plataforma === 'mac' ? 'Fica guardada no Chaveiro do Mac. Você não vai precisar digitar de novo.' : 'Fica guardada cifrada pelo Windows neste PC. Você não vai precisar digitar de novo.' })),
+      botoes: [{ texto: 'Entrar', valor: 'ok', primario: true }, { texto: 'Voltar', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => { if (!c.senha) { erro('Senha vazia não vale.'); return false; } return true; },
+    });
+    if (res.botao !== 'ok') return escolherOutroNick(r, nick);
+    await salvarCfg({ nick });
+    await armazenamento.salvarSenha(res.campos.senha, r.id);
+    r.irc.sair(M.saida());
+    setTimeout(() => conectarRede(r.id), 900);
+  }
+
+  async function escolherOutroNick(r, ocupado) {
+    const sugestao = ocupado.replace(/\|.*/, '').slice(0, 28) + '_' + Math.floor(Math.random() * 90 + 10);
+    const res = await modal({
+      titulo: 'Escolhe outro apelido',
+      cancelar: null,
+      corpo: el('div', {}, campoTexto('nick', 'Novo apelido', sugestao, { maxlength: '32' })),
+      botoes: [{ texto: 'Usar esse', valor: 'ok', primario: true }],
+      validar: async (_b, c, erro) => { const e = validarNick(c.nick.trim()); erro(e); return !e; },
+    });
+    const nick = res.campos.nick.trim();
+    await salvarCfg({ nick });
+    await armazenamento.salvarSenha(null, r.id);
+    if (r.irc.conectado) { r.irc.nickDesejado = nick; r.irc.trocarNick(nick); }
+    else conectarRede(r.id);
+  }
+
+  function traduzirFalhaRegistro(e) {
+    const mapa = {
+      ACCOUNT_EXISTS: 'Esse apelido já foi registrado por outra pessoa.',
+      WEAK_PASSWORD: 'Senha fraca demais. Capricha mais.',
+      UNACCEPTABLE_PASSWORD: 'O servidor não aceitou essa senha. Tenta outra, sem espaço.',
+      TEMPORARILY_UNAVAILABLE: 'O servidor está segurando registros agora (anti-spam). Tenta daqui a uns minutos.',
+      ALREADY_AUTHENTICATED: 'Você já está logado numa conta.',
+      BAD_ACCOUNT_NAME: 'Esse apelido não pode virar conta.',
+      NEED_NICK: 'Precisa estar com um apelido definido.',
+      VERIFICACAO: 'O servidor pediu verificação: ' + (e.texto || ''),
+    };
+    return mapa[e.codigo] || e.texto || 'Deu ruim e o servidor não explicou.';
+  }
+
+  async function popupRegistro(r, pedidoPelaPessoa) {
+    if (!r || !r.irc.registrado || r.irc.conta || !r.def.ergo) return;
+    const nick = r.irc.nick.replace(/\|.*/, '');
+    if (minusculo(nick) !== minusculo(r.irc.nick)) { aviso('Volta do modo ausente antes de registrar o apelido.', 'erro'); return; }
+    const res = await modal({
+      titulo: `Registrar o apelido ${nick}`,
+      corpo: el('div', { class: 'com-icone' }, el('div', { class: 'icone-grande', text: '🔑' }), el('div', {},
+        el('p', { text: `Seu apelido ${nick} ainda não tem dono. Do jeito que está, qualquer um pode entrar como você e falar merda no seu nome.` }),
+        el('p', {}, 'Registra agora: é só inventar uma senha. ', el('b', { text: 'Sem e-mail, sem CPF, sem alma.' })),
+        campoSenha('senha', 'Senha:'), campoSenha('confirma', 'Repete a senha:'),
+        el('p', { class: 'dica', text: 'Pelo menos 6 caracteres, sem espaço. O app guarda ela cifrada e faz login sozinho das próximas vezes.' }))),
+      botoes: [{ texto: 'Registrar', valor: 'ok', primario: true }, { texto: pedidoPelaPessoa ? 'Cancelar' : 'Agora não', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => {
+        if (c.senha.length < 6) { erro('Pelo menos 6 caracteres. "123" não é senha, é pedido de ajuda.'); return false; }
+        if (/\s/.test(c.senha)) { erro('Sem espaço na senha.'); return false; }
+        if (c.senha !== c.confirma) { erro('As duas senhas não batem.'); return false; }
+        if (!r.irc.registrado) { erro('Caiu a conexão. Espera reconectar e tenta de novo.'); return false; }
+        const resposta = await new Promise((res2) => {
+          const t = setTimeout(() => { r.esperandoRegistro = null; res2({ ok: false, texto: 'O servidor não respondeu. Tenta de novo.' }); }, 15000);
+          r.esperandoRegistro = (e) => { clearTimeout(t); r.esperandoRegistro = null; res2(e); };
+          r.irc.registrarConta(c.senha);
+        });
+        if (!resposta.ok) { erro(traduzirFalhaRegistro(resposta)); return false; }
+        await armazenamento.salvarSenha(c.senha, r.id);
+        r.irc.senha = c.senha;
+        return true;
+      },
+    });
+    if (res.botao === 'ok') {
+      aviso(`Pronto! ${nick} agora é seu. Ninguém rouba mais.`, 'ok', 6000);
+      linha(statusDe(r), { tipo: 'eu', texto: `Apelido ${nick} registrado. A senha ficou guardada neste PC.` });
+      atualizarBarra();
+      if (r.id === 'satirismo') oferecerE2K(nick);
+    } else if (!pedidoPelaPessoa) {
+      linha(statusDe(r), { tipo: 'info', texto: 'Sem registro por enquanto. Quando quiser: clica no aviso amarelo lá embaixo ou digita /registrar.' });
+    }
+  }
+
+  // Onboarding do E-2K: registrou no IRC -> ganha um site grátis no SatiCities (a conta é a mesma).
+  async function oferecerE2K(nick) {
+    if (!P || !P.e2kAberto) return;
+    const e2k = await P.e2kAberto();
+    if (!e2k) return;
+    const res = await modal({
+      titulo: 'Ganhou um site grátis!',
+      corpo: el('div', { class: 'com-icone' }, el('div', { class: 'icone-grande', text: '🏠' }), el('div', {},
+        el('p', {}, 'Sua conta ', el('b', { text: nick }), ' já vale no ', el('b', { text: 'E-2K' }),
+          ': 15 MB no SatiCities (HTML, GIF e MIDI, igual 1999) e um SatiFlog (uma foto por dia).'),
+        el('p', { text: 'Mesmo apelido, mesma senha. Não precisa cadastrar nada.' }))),
+      botoes: [{ texto: 'Quero meu site', valor: 'ok', primario: true }, { texto: 'Agora não', valor: 'cancelar' }],
+    });
+    if (res.botao === 'ok') P.abrirLink(e2k.url + '/cidades/painel');
+  }
+
+  async function identificarNickServ(r) {
+    const res = await modal({
+      titulo: `NickServ em ${r.def.nome}`,
+      corpo: el('div', {},
+        el('p', { text: 'Se você já registrou uma conta nesta rede, coloca a conta e a senha. O SatirIRC guarda e usa sozinho da próxima vez (pelo SASL, se a rede tiver).' }),
+        campoTexto('conta', 'Conta:', avancadoDe(r.id).conta || r.irc.conta || r.irc.nick, { maxlength: '60' }),
+        campoSenha('senha', 'Senha:'),
+        check('guardar', 'Guardar pra próxima vez', true)),
+      botoes: [{ texto: 'Identificar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+    });
+    if (res.botao !== 'ok' || !res.campos.senha) return;
+    const conta = res.campos.conta.trim() || r.irc.nick;
+    r.irc.identificar(res.campos.senha, conta);
+    if (res.campos.guardar) {
+      await armazenamento.salvarSenha(res.campos.senha, r.id);
+      if (minusculo(conta) !== minusculo(cfg.nick)) await salvarAvancado(r.id, { av: { ...avancadoDe(r.id), conta } });
+    }
+  }
+
+  // ---------------------------------------------------------------- modo ausente
+
+  const ausencia = { ativo: false, motivo: null, desde: 0, auto: false, anunciar: false, porRede: {}, respondidos: new Set() };
+
+  function ficarAusente(motivo, { anunciar = false, auto = false } = {}) {
+    const conectadas = [...redes.values()].filter((r) => r.irc.registrado);
+    if (!conectadas.length) { aviso('Precisa estar conectado.', 'erro'); return; }
+    if (ausencia.ativo) voltar(true);
+    Object.assign(ausencia, { ativo: true, motivo, desde: Date.now(), auto, anunciar, porRede: {} });
+    ausencia.respondidos.clear();
+    for (const r of conectadas) {
+      const pend = { nickBase: r.irc.nick, nickPedido: null };
+      ausencia.porRede[r.id] = pend;
+      r.irc.ficarAusente(motivo.msg);
+      if (cfg.nickAusente !== false && motivo.sufixo && !r.irc.nick.includes('|') && !(r.nickAmarrado && r.irc.conta)) {
+        const max = Number(r.irc.isupport.NICKLEN) || 30;
+        const base = r.irc.nick.slice(0, Math.max(1, max - motivo.sufixo.length - 1));
+        pend.nickPedido = `${base}|${motivo.sufixo}`;
+        r.irc.trocarNick(pend.nickPedido);
+        setTimeout(() => { if (pend.nickPedido) falhouNickAusente(r, 'o servidor não respondeu'); }, 5000);
+      }
+      if (anunciar) for (const c of r.irc.canais.values()) r.irc.acao(c.nome, `está ausente: ${motivo.msg}`);
+    }
+    info(null, `Você está ausente (${motivo.rotulo}).${auto ? ' Mexe o mouse pra voltar.' : ''}`, 'eu');
+    atualizarBarra();
+  }
+
+  function falhouNickAusente(r, texto) {
+    const pend = ausencia.porRede[r.id];
+    if (!pend || !pend.nickPedido) return;
+    pend.nickPedido = null;
+    if (r.nickAmarrado) {
+      info(null, `${r.def.nome} amarra o apelido à conta: logado como ${r.irc.conta}, só dá pra ser ${r.irc.conta}. Você continua ausente lá com o apelido normal (quem usa o SatirIRC vê seu apelido apagadinho na lista). Nas próximas vezes o SatirIRC nem tenta trocar.`);
+      return;
+    }
+    info(null, `${r.def.nome} não deixou trocar o apelido (${texto}). Você continua ausente lá, só que com o apelido normal.`);
+  }
+
+  function voltar(silencioso = false) {
+    if (!ausencia.ativo) return;
+    const fora = formatarDuracao(Math.round((Date.now() - ausencia.desde) / 1000));
+    const motivo = ausencia.motivo;
+    for (const [id, pend] of Object.entries(ausencia.porRede)) {
+      const r = redes.get(id);
+      if (!r || !r.irc.registrado) continue;
+      // nickPedido ainda pendente = o servidor nem confirmou o |sufixo; manda o de volta assim mesmo (vai na ordem)
+      if (pend.nickBase && (pend.nickPedido || minusculo(r.irc.nick) !== minusculo(pend.nickBase))) r.irc.trocarNick(pend.nickBase);
+      r.irc.voltar();
+      if (ausencia.anunciar && !silencioso) for (const c of r.irc.canais.values()) r.irc.acao(c.nome, `voltou depois de ${fora} (${motivo.rotulo.toLowerCase()})`);
+    }
+    Object.assign(ausencia, { ativo: false, motivo: null, auto: false, porRede: {} });
+    if (!silencioso) info(null, `Você voltou. Ficou fora ${fora}.`, 'eu');
+    atualizarBarra();
+  }
+
+  // Sufixo do apelido: sem espaço nem acento (rede de fora só aceita ASCII), até 12.
+  const limparSufixo = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12).toLowerCase();
+
+  async function popupAusente() {
+    if (ausencia.ativo) { voltar(); return; }
+    const nickAgora = (redeFoco()?.irc.nick || cfg.nick).split('|')[0].slice(0, 20);   // sem o |sufixo de uma ausência anterior
+    let meus = Array.isArray(cfg.ausenciasMinhas) ? cfg.ausenciasMinhas.slice(0, 12) : [];
+    const opcao = (valor, m, apagar) => el('label', { class: 'motivo' },
+      el('input', { type: 'radio', name: 'motivo', value: valor, checked: valor === '0' }),
+      el('span', {}, el('b', { text: m.rotulo }), el('small', { text: `${nickAgora}|${m.sufixo}` }), apagar ? el('small', { class: 'msg-motivo', text: m.msg }) : null),
+      apagar ? el('button', { type: 'button', class: 'bt-apagar-motivo', title: 'Tirar da minha lista', text: '✕', onclick: async (e) => {
+        e.preventDefault();
+        meus = meus.filter((x) => x !== m);
+        await salvarCfg({ ausenciasMinhas: meus });
+        e.target.closest('.motivo').remove();
+      } }) : null);
+    const lista = el('div', { class: 'motivos' },
+      M.MOTIVOS_AUSENCIA.map((m, i) => opcao(String(i), m, false)),
+      meus.map((m, i) => opcao('m' + i, m, true)));
+    const radioNovo = el('input', { type: 'radio', name: 'motivo', value: 'novo' });
+    const sufixo = el('input', { type: 'text', name: 'sufixo', maxlength: '24', placeholder: 'malhando', autocomplete: 'off' });
+    const desculpa = el('input', { type: 'text', name: 'outro', maxlength: '200', placeholder: 'fui malhar, volto sarado', autocomplete: 'off' });
+    const previa = el('small', { class: 'previa-sufixo', text: `${nickAgora}|...` });
+    const marcarNovo = () => { radioNovo.checked = true; previa.textContent = `${nickAgora}|${limparSufixo(sufixo.value) || 'fora'}`; };
+    sufixo.addEventListener('input', marcarNovo);
+    desculpa.addEventListener('input', marcarNovo);
+    const novo = el('fieldset', { class: 'ausente-meu' }, el('legend', {}, el('label', {}, radioNovo, ' O meu (você inventa)')),
+      el('label', { class: 'campo' }, el('span', { text: 'Apelido:' }), el('span', { class: 'linha-sufixo' }, el('span', { text: nickAgora + '|' }), sufixo)),
+      el('label', { class: 'campo' }, el('span', { text: 'Desculpa:' }), desculpa),
+      el('p', { class: 'dica' }, 'Vai ficar ', previa, '. Sem acento nem espaço no apelido (rede de fora não aceita).'),
+      check('guardar', 'Guardar na minha lista pra próxima vez', true));
+    const res = await modal({
+      titulo: 'Ficar ausente',
+      classe: 'ausente',
+      corpo: el('div', {}, el('fieldset', {}, el('legend', { text: 'Motivo' }), lista), novo,
+        check('anunciar', 'Avisar nos canais (/me está ausente...)', cfg.anunciarAusencia),
+        check('trocarNick', 'Trocar o apelido (Fulano|cagando)', cfg.nickAusente !== false)),
+      botoes: [{ texto: 'Sumir', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => {
+        if (c.motivo === 'novo' && !limparSufixo(c.sufixo) && !c.outro.trim()) { erro('Escreve pelo menos o apelido ou a desculpa.'); sufixo.focus(); return false; }
+        return true;
+      },
+    });
+    if (res.botao !== 'ok') return;
+    const c = res.campos;
+    let escolhido;
+    if (c.motivo === 'novo') {
+      const suf = limparSufixo(c.sufixo) || 'fora';
+      escolhido = { rotulo: suf === 'fora' ? 'Ausente' : suf[0].toUpperCase() + suf.slice(1), sufixo: suf, msg: c.outro.trim() || suf };
+      if (c.guardar && !meus.some((m) => m.sufixo === escolhido.sufixo && m.msg === escolhido.msg)) {
+        meus = [...meus.filter((m) => m.sufixo !== escolhido.sufixo), escolhido].slice(-12);
+        await salvarCfg({ ausenciasMinhas: meus });
+      }
+    } else if (String(c.motivo).startsWith('m')) {
+      escolhido = meus[Number(c.motivo.slice(1))] || M.MOTIVOS_AUSENCIA[0];
+    } else {
+      escolhido = M.MOTIVOS_AUSENCIA[Number(c.motivo) || 0];
+    }
+    await salvarCfg({ anunciarAusencia: c.anunciar, nickAusente: c.trocarNick });
+    ficarAusente(escolhido, { anunciar: c.anunciar });
+  }
+
+  setInterval(async () => {
+    if (!P || ![...redes.values()].some((r) => r.irc.registrado)) return;
+    const minutos = cfg.autoAusenteMin ?? 20;
+    if (!minutos) return;
+    const ocioso = await P.segundosOcioso();
+    if (!ausencia.ativo && ocioso >= minutos * 60) ficarAusente(M.AUSENTE_AUTOMATICO, { auto: true });
+    else if (ausencia.ativo && ausencia.auto && ocioso < 15) voltar();
+  }, 15000);
+
+  // ---------------------------------------------------------------- tocando agora
+
+  function nomeDoPlayer(app) {
+    const a = String(app || '').toLowerCase();
+    if (a.includes('spotify')) return 'Spotify';
+    if (a.includes('msedge')) return 'Edge';
+    if (a.includes('chrome')) return 'Chrome';
+    if (a.includes('firefox')) return 'Firefox';
+    if (a.includes('zune') || a.includes('media')) return 'Media Player';
+    if (a.includes('winamp')) return 'Winamp (respeito)';
+    if (a.includes('foobar')) return 'foobar2000';
+    if (a.includes('vlc')) return 'VLC';
+    return '';
+  }
+
+  async function tocandoAgora() {
+    const b = precisaConversa();
+    if (!b) return;
+    if (!P) { aviso('Só funciona no app (Windows ou Mac).', 'erro'); return; }
+    const t = await P.tocandoAgora();
+    if (!t || !t.titulo) { aviso(P.plataforma === 'mac' ? 'Não tem nada tocando no Spotify nem no Música (ou o Mac não deixou o SatirIRC perguntar: Ajustes do Sistema → Privacidade e Segurança → Automação).' : 'Não tem nada tocando (ou o player não contou pro Windows).', 'erro'); return; }
+    const { C, N, R } = M.codigos;
+    const musica = t.artista ? `${t.artista} - ${t.titulo}` : t.titulo;
+    const player = nomeDoPlayer(t.app);
+    b.rede.irc.acao(b.nome, `${t.tocando ? 'tá ouvindo' : 'pausou em'} ${C}13♫${R} ${N}${musica}${N} ${C}13♫${R}${player ? ` ${C}14[${player}]${R}` : ''}`);
+  }
+
+  // ---------------------------------------------------------------- explorador de canais
+
+  function esperaLista(r, segundos) {
+    if (r.explorador) r.explorador.contagem(segundos);
+    clearTimeout(r.timerLista);
+    r.timerLista = setTimeout(() => r.irc.listar(), (segundos + 1) * 1000);
+  }
+
+  function abrirExplorador(r) {
+    if (!r || !r.irc.registrado) { aviso('Conecta numa rede primeiro.', 'erro'); return; }
+    if (r.explorador) return;
+    const filtro = el('input', { type: 'search', placeholder: 'filtrar por nome ou assunto...', class: 'filtro' });
+    const corpoTabela = el('tbody');
+    const avisoLista = el('div', { class: 'aviso-lista' });
+    let lista = r.listaCache;
+    let fecharExp = () => {};
+    let intervalo = null;
+
+    const entrarNo = (canal) => {
+      const b = acharBuffer(r, canal);
+      if (r.irc.canal(canal) && b) { fecharExp('fechar'); abrir(b.chave); return; }
+      r.entrarAbrindo.add(minusculo(canal));
+      r.irc.entrar(canal);
+      fecharExp('fechar');
+    };
+    const desenhar = () => {
+      const f = minusculo(filtro.value.trim());
+      const linhas = lista.filter((c) => !f || minusculo(c.canal).includes(f) || minusculo(semFormatacao(c.topico)).includes(f)).slice(0, 500);
+      if (!linhas.length) {
+        corpoTabela.replaceChildren(el('tr', {}, el('td', { colspan: '3', class: 'vazio', text: lista.length ? 'Nada com esse filtro.' : 'Carregando a lista...' })));
+        return;
+      }
+      corpoTabela.replaceChildren(...linhas.map((c) => el('tr', {
+        class: r.irc.canal(c.canal) ? 'dentro' : '', title: 'Dois cliques pra entrar', ondblclick: () => entrarNo(c.canal),
+      }, el('td', { class: 'canal', text: c.canal }), el('td', { class: 'num', text: String(c.pessoas) }), el('td', { class: 'assunto' }, formatar(c.topico || '')))));
+    };
+    filtro.addEventListener('input', desenhar);
+
+    r.explorador = {
+      esperando: false,
+      atualizar(l) { lista = l; this.esperando = false; clearInterval(intervalo); avisoLista.textContent = `${l.length} ${l.length === 1 ? 'canal' : 'canais'} em ${r.def.nome}. Dois cliques num canal pra entrar.`; desenhar(); },
+      contagem(s) {
+        this.esperando = true;
+        let falta = s;
+        clearInterval(intervalo);
+        const tick = () => {
+          avisoLista.textContent = `O servidor só deixa listar os canais 1 minuto depois que você entra (anti-spam). Faltam ${Math.max(0, falta)}s...${lista.length ? ' Enquanto isso, a última lista que eu vi:' : ''}`;
+          if (--falta < 0) clearInterval(intervalo);
+        };
+        tick();
+        intervalo = setInterval(tick, 1000);
+      },
+    };
+
+    const novo = el('input', { type: 'text', placeholder: '#nome-do-canal', maxlength: '64' });
+    modal({
+      titulo: `Lista de canais: ${r.def.nome}`,
+      classe: 'explorador',
+      corpo: el('div', {},
+        el('div', { class: 'linha-filtro' }, el('span', { text: 'Filtro:' }), filtro, el('button', { type: 'button', class: 'bt95', text: 'Atualizar', onclick: () => r.irc.listar() })),
+        avisoLista,
+        el('div', { class: 'rolagem afundado' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', { text: 'Canal' }), el('th', { text: 'Gente' }), el('th', { text: 'Assunto' }))), corpoTabela)),
+        el('fieldset', {}, el('legend', { text: 'Entrar ou criar um canal' }),
+          el('div', { class: 'novo-canal' }, novo, el('button', {
+            type: 'button', class: 'bt95', text: 'Entrar', onclick: () => {
+              let n = novo.value.trim().replace(/\s+/g, '-');
+              if (!n) return;
+              if (!n.startsWith('#')) n = '#' + n;
+              entrarNo(n);
+            },
+          })),
+          el('p', { class: 'dica', text: 'Quem cria um canal vira @ (operador). No Satirismo, pra ele ficar seu pra sempre: /cs register #canal' }))),
+      botoes: [{ texto: 'Fechar', valor: 'fechar', primario: true }],
+      cancelar: 'fechar',
+      aoAbrir: (caixa, fechar) => {
+        fecharExp = fechar;
+        corpoTabela.addEventListener('click', (e) => {
+          const tr = e.target.closest('tr');
+          corpoTabela.querySelectorAll('tr.selecionada').forEach((x) => x.classList.remove('selecionada'));
+          if (tr) { tr.classList.add('selecionada'); novo.value = tr.firstElementChild.textContent; }
+        });
+      },
+    }).then(() => { r.explorador = null; clearInterval(intervalo); });
+    desenhar();
+    r.irc.listar();
+  }
+
+  async function pedirCanal() {
+    const r = redeFoco();
+    const res = await modal({
+      titulo: 'Entrar num canal',
+      corpo: el('div', {}, campoTexto('canal', `Canal em ${r.def.nome}:`, '#', { maxlength: '64' }), campoTexto('chave', 'Senha do canal (se tiver):', '')),
+      botoes: [{ texto: 'Entrar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+    });
+    if (res.botao !== 'ok') return;
+    let c = res.campos.canal.trim().replace(/\s+/g, '-');
+    if (!c || c === '#') return;
+    if (!c.startsWith('#')) c = '#' + c;
+    r.entrarAbrindo.add(minusculo(c));
+    r.irc.entrar(c, res.campos.chave.trim());
+  }
+
+  async function pedirNick() {
+    const r = redeFoco();
+    const res = await modal({
+      titulo: 'Trocar apelido',
+      corpo: campoTexto('nick', `Novo apelido em ${r.def.nome}:`, r.irc.nick, { maxlength: '32' }),
+      botoes: [{ texto: 'Trocar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => { const e = validarNick(c.nick.trim()); erro(e); return !e; },
+    });
+    if (res.botao === 'ok') r.irc.trocarNick(res.campos.nick.trim());
+  }
+
+  async function pedirTexto(titulo, rotulo, fn) {
+    const res = await modal({
+      titulo,
+      corpo: campoTexto('texto', rotulo, '', { maxlength: '300' }),
+      botoes: [{ texto: 'Mandar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+    });
+    if (res.botao === 'ok' && res.campos.texto.trim()) fn(res.campos.texto.trim());
+  }
+
+  // ---------------------------------------------------------------- central do canal
+
+  async function centralDoCanal() {
+    const b = bufferFoco();
+    if (!b || b.tipo !== 'canal') return;
+    const r = b.rede;
+    const c = r.irc.canal(b.nome);
+    if (!c) { aviso('Você não está nesse canal.', 'erro'); return; }
+    const meu = c.nicks.get(minusculo(r.irc.nick));
+    const souOp = !!(meu && /[~&@%]/.test(meu.prefixos));
+    const MODOS = [
+      ['t', 'Só operador muda o assunto'], ['n', 'Sem mensagens de quem tá fora'], ['i', 'Só entra com convite'],
+      ['m', 'Moderado (só quem tem voz fala)'], ['s', 'Canal secreto (some da lista)'],
+    ];
+    const listaBans = el('ul', { class: 'lista-bans afundado' }, el('li', { class: 'vazio', text: 'Carregando bans...' }));
+    const desenharBans = (bans) => {
+      listaBans.replaceChildren(...(bans.length ? bans.map((x) => el('li', {},
+        el('span', { class: 'mascara', text: x.mascara }), el('small', { text: x.por ? ` por ${x.por}` : '' }),
+        souOp ? el('button', { type: 'button', class: 'bt95 mini', text: 'Tirar', onclick: () => r.irc.enviar(`MODE ${c.nome} -b ${x.mascara}`) }) : null))
+        : [el('li', { class: 'vazio', text: 'Ninguém banido. Ainda.' })]));
+    };
+    r.central = { canal: c.nome, bans: desenharBans };
+    r.irc.enviar(`MODE ${c.nome}`);
+    r.irc.enviar(`MODE ${c.nome} +b`);
+    const dis = souOp ? {} : { disabled: true };
+    const res = await modal({
+      titulo: `Central do canal ${c.nome}`,
+      classe: 'central',
+      corpo: el('div', {},
+        souOp ? null : el('p', { class: 'aviso-inline', text: 'Você não é @ aqui, então só dá pra olhar. Pedir não custa.' }),
+        el('label', { class: 'campo' }, el('span', { text: 'Assunto:' }), el('input', { type: 'text', name: 'topico', value: semFormatacao(c.topico || ''), maxlength: '390', ...(souOp || !c.modos.includes('t') ? {} : { disabled: true }) })),
+        el('fieldset', {}, el('legend', { text: 'Bans' }), listaBans,
+          souOp ? el('div', { class: 'novo-canal' }, el('input', { type: 'text', name: 'novoBan', placeholder: 'apelido ou máscara (ex.: Fulano!*@*)' }),
+            el('button', { type: 'button', class: 'bt95', text: 'Banir', onclick: (e) => { const v = e.target.previousElementSibling.value.trim(); if (v) { r.irc.enviar(`MODE ${c.nome} +b ${v.includes('!') || v.includes('@') ? v : v + '!*@*'}`); e.target.previousElementSibling.value = ''; } } })) : null),
+        el('div', { class: 'duas-colunas' },
+          el('fieldset', {}, el('legend', { text: 'Modos' }), MODOS.map(([m, t]) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'm_' + m, checked: c.modos.includes(m), ...dis }), ` ${t} (+${m})`))),
+          el('fieldset', {}, el('legend', { text: 'Limites' }),
+            el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'temChave', checked: !!c.chave, ...dis }), ' Senha do canal (+k)'),
+            el('input', { type: 'text', name: 'chave', value: c.chave || '', ...dis }),
+            el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'temLimite', checked: !!c.limite, ...dis }), ' Máximo de pessoas (+l)'),
+            el('input', { type: 'number', name: 'limite', min: '1', value: c.limite || '', ...dis })))),
+      botoes: [{ texto: 'OK', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+    });
+    r.central = null;
+    if (res.botao !== 'ok') return;
+    const v = res.campos;
+    if (v.topico !== undefined && v.topico !== semFormatacao(c.topico || '') && (souOp || !c.modos.includes('t'))) r.irc.topico(c.nome, v.topico);
+    if (!souOp) return;
+    let mais = '', menos = '';
+    const args = [];
+    for (const [m] of MODOS) {
+      const quer = !!v['m_' + m];
+      if (quer && !c.modos.includes(m)) mais += m;
+      if (!quer && c.modos.includes(m)) menos += m;
+    }
+    if (v.temChave && v.chave.trim() && v.chave.trim() !== c.chave) { mais += 'k'; args.push(v.chave.trim()); }
+    if (!v.temChave && c.chave) { menos += 'k'; }
+    if (v.temLimite && Number(v.limite) > 0 && String(v.limite) !== String(c.limite)) { mais += 'l'; args.push(String(Number(v.limite))); }
+    if (!v.temLimite && c.limite) menos += 'l';
+    const modos = (mais ? '+' + mais : '') + (menos ? '-' + menos : '');
+    if (modos) r.irc.enviar(`MODE ${c.nome} ${modos}${args.length ? ' ' + args.join(' ') : ''}${menos.includes('k') && c.chave ? ' ' + c.chave : ''}`);
+  }
+
+  // ---------------------------------------------------------------- servidores
+
+  async function dialogoServidores(inicial = 'satirismo') {
+    const lista = el('ul', { class: 'lista-redes afundado' });
+    let sel = defRede(inicial) ? inicial : 'satirismo';
+    const detalhe = el('div', { class: 'detalhe-rede' });
+    const desenhar = () => {
+      lista.replaceChildren(...todasAsRedes().map((d) => {
+        const r = redes.get(d.id);
+        return el('li', {
+          class: d.id === sel ? 'selecionada' : '', tabindex: '0',
+          onclick: () => { sel = d.id; desenhar(); }, ondblclick: () => { sel = d.id; conectarSel(); },
+        }, el('span', { class: 'bolinha', text: r && r.irc.registrado ? '●' : '○' }), el('b', { text: d.nome }), d.padrao ? el('small', { text: ' (padrão)' }) : null, d.extra ? el('small', { text: ' (sua)' }) : null);
+      }));
+      const d = defRede(sel);
+      const r = redes.get(sel);
+      detalhe.replaceChildren(
+        el('div', { class: 'nome-rede', text: d.nome }),
+        el('div', { class: 'host', text: `${d.host}:${d.porta}${d.tls === false ? ' (sem TLS)' : ' (TLS)'}${d.inseguro ? ', aceita certificado inválido' : ''}` }),
+        el('p', { text: d.desc || '' }),
+        el('p', { class: 'dica', text: r && r.irc.registrado ? `Conectado como ${r.irc.nick}.` : 'Desconectado.' }),
+        check('auto_' + d.id, 'Conectar sozinho quando abrir o SatirIRC', (cfg.autoConectar || ['satirismo']).includes(d.id)),
+        el('div', { class: 'botoes-rede' },
+          el('button', { type: 'button', class: 'bt95 primario', text: r && r.irc.conectado ? 'Reconectar' : 'Conectar', onclick: conectarSel }),
+          r && r.irc.conectado ? el('button', { type: 'button', class: 'bt95', text: 'Desconectar', onclick: () => { desconectarRede(r); setTimeout(desenhar, 600); } }) : null,
+          d.extra ? el('button', { type: 'button', class: 'bt95', text: 'Editar', onclick: () => editarRede(d).then(desenhar) }) : null,
+          el('button', { type: 'button', class: 'bt95', text: 'Para nerds (avançado)...', title: 'SASL, senha do servidor, ident, modos e comandos ao conectar', onclick: () => dialogoNerd(d.id).then(desenhar) }),
+          d.extra ? el('button', { type: 'button', class: 'bt95', text: 'Apagar', onclick: async () => { await salvarCfg({ redesExtras: (cfg.redesExtras || []).filter((x) => x.id !== d.id) }); sel = 'satirismo'; desenhar(); } }) : null));
+      $('input[type=checkbox]', detalhe).addEventListener('change', (e) => {
+        const atual = new Set(cfg.autoConectar || ['satirismo']);
+        if (e.target.checked) atual.add(d.id); else atual.delete(d.id);
+        salvarCfg({ autoConectar: [...atual] });
+      });
+    };
+    let fecharD = () => {};
+    const conectarSel = () => {
+      const r = redes.get(sel);
+      fecharD('fechar');
+      if (r && r.irc.conectado) reconectar(r);
+      else conectarRede(sel, { manual: true }).then((rr) => rr && abrir(statusDe(rr).chave));
+    };
+    desenhar();
+    await modal({
+      titulo: 'Redes e servidores',
+      classe: 'dialogo-redes',
+      corpo: el('div', {},
+        el('p', { class: 'dica', text: 'O SATIRISMO.ORG é a casa, mas tem outras redes brasileiras vivas por aí. Dá pra ficar em várias ao mesmo tempo: cada uma aparece na árvore da esquerda.' }),
+        el('div', { class: 'duas-colunas larga-dir' }, el('div', { class: 'coluna-redes' }, lista,
+          el('button', { type: 'button', class: 'bt95', text: 'Adicionar rede...', onclick: () => editarRede(null).then((d) => { if (d) sel = d.id; desenhar(); }) }),
+          el('button', { type: 'button', class: 'bt95', text: 'Colar config do Halloy...', title: 'Importa os [servers.*] do config.toml do Halloy', onclick: () => importarHalloy().then((ids) => { if (ids.length) sel = ids[0]; desenhar(); }) })), detalhe)),
+      botoes: [{ texto: 'Fechar', valor: 'fechar', primario: true }],
+      cancelar: 'fechar',
+      aoAbrir: (_c, f) => { fecharD = f; },
+    });
+  }
+
+  async function editarRede(d) {
+    const res = await abrirModal({
+      titulo: d ? `Editar ${d.nome}` : 'Adicionar rede',
+      corpo: el('div', {},
+        campoTexto('nome', 'Nome:', d ? d.nome : '', { maxlength: '40', placeholder: 'ex.: Rede do Primo' }),
+        campoTexto('host', 'Servidor:', d ? d.host : '', { maxlength: '200', placeholder: 'irc.exemplo.com.br' }),
+        campoTexto('porta', 'Porta:', d ? String(d.porta) : '6697', { maxlength: '5' }),
+        check('tls', 'Conexão segura (TLS). Quase sempre porta 6697.', d ? d.tls !== false : true),
+        check('inseguro', 'Aceitar certificado inválido (só se a rede for meia-boca)', d ? d.inseguro : false),
+        campoTexto('canais', 'Canais pra entrar sozinho (separados por espaço):', d ? (d.canais || []).join(' ') : '')),
+      botoes: [{ texto: 'Salvar', valor: 'ok', primario: true }, { texto: 'Para nerds (avançado)...', valor: 'nerd' }, { texto: 'Cancelar', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => {
+        if (!c.nome.trim() || !/^[\w.-]+$/.test(c.host.trim())) { erro('Precisa de nome e de um endereço de servidor válido.'); return false; }
+        if (!(Number(c.porta) > 0 && Number(c.porta) < 65536)) { erro('Porta inválida.'); return false; }
+        return true;
+      },
+    });
+    if (res.botao !== 'ok' && res.botao !== 'nerd') return null;
+    const v = res.campos;
+    const nova = {
+      id: d ? d.id : 'r' + Date.now().toString(36), extra: true, nome: v.nome.trim(), host: v.host.trim(), porta: Number(v.porta),
+      tls: v.tls, inseguro: v.inseguro, canais: v.canais.split(/[\s,]+/).filter(Boolean).map((c) => (c.startsWith('#') ? c : '#' + c)),
+    };
+    await salvarCfg({ redesExtras: [...(cfg.redesExtras || []).filter((x) => x.id !== nova.id), nova] });
+    const r = redes.get(nova.id);
+    if (r) { r.def = nova; r.irc.servidor = { host: nova.host, porta: nova.porta, tls: nova.tls, inseguro: nova.inseguro }; }
+    if (res.botao === 'nerd') await dialogoNerd(nova.id);
+    return nova;
+  }
+
+  // ---------------------------------------------------------------- para nerds (avançado)
+  // As opções que um cliente "de gente grande" (Halloy, WeeChat, irssi) dá por rede:
+  // SASL, senha do servidor, ident, nome real, modos e comandos ao conectar.
+  // O que é segredo (senhas e comandos, que podem ter OPER senha) vai cifrado junto
+  // com as senhas (DPAPI no Windows, Chaveiro no Mac). O resto fica no config.
+
+  const LOGINS = [
+    ['auto', 'Automático: SASL se a rede tiver, senão NickServ'],
+    ['sasl', 'Só SASL PLAIN'],
+    ['nickserv', 'Só NickServ IDENTIFY (depois de entrar)'],
+    ['nenhum', 'Nenhum: não manda senha nenhuma'],
+  ];
+  const avancadoDe = (id) => (cfg.avancado && cfg.avancado[id]) || {};
+  async function lerComandosAoConectar(id) {
+    const t = await armazenamento.lerSenha(id + ':cmds');
+    return (t || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  }
+
+  async function salvarAvancado(id, { av, senha, pass, cmds }) {
+    const limpo = {};
+    for (const [k, v] of Object.entries(av || {})) {
+      if (Array.isArray(v) ? v.length : v != null && v !== '' && !(k === 'login' && v === 'auto')) limpo[k] = v;
+    }
+    const todos = { ...(cfg.avancado || {}) };
+    if (Object.keys(limpo).length) todos[id] = limpo; else delete todos[id];
+    await salvarCfg({ avancado: todos });
+    if (senha !== undefined) await armazenamento.salvarSenha(senha || null, id);
+    if (pass !== undefined) await armazenamento.salvarSenha(pass || null, id + ':pass');
+    if (cmds !== undefined) await armazenamento.salvarSenha((Array.isArray(cmds) ? cmds.join('\n') : cmds || '').trim() || null, id + ':cmds');
+  }
+
+  async function dialogoNerd(id) {
+    const d = defRede(id);
+    if (!d) return;
+    const av = avancadoDe(id);
+    const [senha, pass, cmds] = await Promise.all([
+      armazenamento.lerSenha(id), armazenamento.lerSenha(id + ':pass'), armazenamento.lerSenha(id + ':cmds')]);
+    const selLogin = el('select', { name: 'login' }, LOGINS.map(([v, t]) => el('option', { value: v, text: t, selected: (av.login || 'auto') === v })));
+    const areaCmds = el('textarea', { name: 'cmds', rows: '4', spellcheck: 'false', maxlength: '4000', placeholder: '/raw OPER usuario senha\n/msg HostServ ON\n/join #canal-secreto' });
+    areaCmds.value = cmds || '';
+    let caixaNerd = null;
+    const preencher = (vals) => {
+      const f = caixaNerd;
+      for (const [k, v] of Object.entries(vals)) {
+        const i = f && f.querySelector(`[name="${k}"]`);
+        if (i && v != null) i.value = Array.isArray(v) ? v.join(k === 'cmds' ? '\n' : ' ') : String(v);
+      }
+    };
+    const colarHalloy = async () => {
+      const lidas = await pedirHalloy();
+      if (!lidas) return;
+      const s = lidas.find((x) => minusculo(x.nome) === minusculo(d.nome) || minusculo(x.host || '') === minusculo(d.host)) || lidas[0];
+      preencher({ ...s.av, apelidosAlt: s.av.apelidosAlt, senha: s.senha, pass: s.pass, cmds: s.cmds });
+      aviso(`Preenchi com o [servers.${s.nome}]. Confere e clica em Salvar.`);
+    };
+    const res = await abrirModal({
+      titulo: `Para nerds: ${d.nome}`,
+      classe: 'dialogo-nerd',
+      corpo: el('div', {},
+        el('p', { class: 'dica' }, 'As opções de cliente de gente grande, igual o config do Halloy. Senhas e comandos ficam guardados cifrados. Tudo vale a partir da próxima conexão. ',
+          el('button', { type: 'button', class: 'bt95', text: 'Colar config do Halloy...', onclick: colarHalloy })),
+        el('fieldset', {}, el('legend', { text: 'Identidade' }),
+          el('div', { class: 'duas-colunas' },
+            campoTexto('apelido', 'Apelido nesta rede (vazio = o de sempre):', av.apelido || '', { maxlength: '32' }),
+            campoTexto('apelidosAlt', 'Apelidos reserva (separados por espaço):', (av.apelidosAlt || []).join(' '), { maxlength: '200' }),
+            campoTexto('usuario', 'Usuário / ident (vazio = satiri):', av.usuario || '', { maxlength: '20' }),
+            campoTexto('nomeReal', 'Nome real (vazio = o de sempre):', av.nomeReal || '', { maxlength: '100' }))),
+        el('fieldset', {}, el('legend', { text: 'Login (SASL / NickServ)' }),
+          el('label', { class: 'campo' }, el('span', { text: 'Como logar:' }), selLogin),
+          el('div', { class: 'duas-colunas' },
+            campoTexto('conta', 'Conta (vazio = o apelido):', av.conta || '', { maxlength: '60' }),
+            campoSenha('senha', 'Senha da conta:'))),
+        el('fieldset', {}, el('legend', { text: 'Servidor' }),
+          el('div', { class: 'duas-colunas' },
+            campoSenha('pass', 'Senha do servidor (PASS, quase nunca precisa):'),
+            campoTexto('modos', 'Modos ao entrar (ex.: +i, +x):', av.modos || '', { maxlength: '20' }))),
+        el('fieldset', {}, el('legend', { text: 'Comandos ao conectar (on_connect)' }),
+          el('p', { class: 'dica', text: 'Um por linha, rodam depois do login e antes de entrar nos canais. Linha sem / vai crua pro servidor. Linha com # na frente é ignorada.' }),
+          areaCmds)),
+      botoes: [{ texto: 'Salvar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+      aoAbrir: (caixa) => { caixaNerd = caixa; caixa.querySelector('[name=senha]').value = senha || ''; caixa.querySelector('[name=pass]').value = pass || ''; },
+      validar: async (_b, c, erro) => {
+        if (c.apelido.trim() && validarNick(c.apelido.trim())) { erro('Apelido: ' + validarNick(c.apelido.trim())); return false; }
+        const ruim = c.apelidosAlt.split(/\s+/).filter(Boolean).find((n) => validarNick(n));
+        if (ruim) { erro(`Apelido reserva "${ruim}": ${validarNick(ruim)}`); return false; }
+        if (c.modos.trim() && !/^[+-][a-zA-Z+-]*$/.test(c.modos.trim())) { erro('Modos tipo +i ou +ix-w.'); return false; }
+        if (c.login === 'sasl' && !c.senha) { erro('SASL sem senha não rola.'); return false; }
+        return true;
+      },
+    });
+    if (res.botao !== 'ok') return;
+    const v = res.campos;
+    await salvarAvancado(id, {
+      av: {
+        apelido: v.apelido.trim(), apelidosAlt: v.apelidosAlt.split(/\s+/).filter(Boolean), usuario: v.usuario.trim(),
+        nomeReal: v.nomeReal.trim(), conta: v.conta.trim(), login: v.login, modos: v.modos.trim(),
+      },
+      senha: v.senha, pass: v.pass, cmds: v.cmds,
+    });
+    const r = redes.get(id);
+    aviso(r && r.irc.conectado ? `Salvo. Vale na próxima conexão: Reconectar em ${d.nome} pra usar já.` : 'Salvo.');
+  }
+
+  // --- config do Halloy (TOML), só o pedaço [servers.*] que interessa
+
+  function tirarComentarioToml(l) {
+    let aspas = null;
+    for (let i = 0; i < l.length; i++) {
+      const c = l[i];
+      if (aspas) { if (c === '\\' && aspas === '"') i++; else if (c === aspas) aspas = null; }
+      else if (c === '"' || c === "'") aspas = c;
+      else if (c === '#') return l.slice(0, i);
+    }
+    return l;
+  }
+  const partesChaveToml = (k) => [...k.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'|([^.\s"']+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+  function valorToml(v) {
+    v = v.trim();
+    if (v.startsWith('"')) { try { return JSON.parse(v); } catch { return v.slice(1, -1); } }
+    if (v.startsWith("'")) return v.slice(1, v.lastIndexOf("'"));
+    if (v === 'true' || v === 'false') return v === 'true';
+    if (/^[+-]?\d[\d_]*$/.test(v)) return Number(v.replace(/_/g, ''));
+    if (v.startsWith('[')) return [...v.slice(1, v.lastIndexOf(']')).matchAll(/"(?:[^"\\]|\\.)*"|'[^']*'|[^,\s]+/g)].map((m) => valorToml(m[0]));
+    return v;
+  }
+  function lerToml(texto) {
+    const raiz = {};
+    let atual = raiz;
+    const linhas = texto.split(/\r?\n/);
+    const fechado = (v) => { const s = v.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, ''); return (s.match(/\[/g) || []).length <= (s.match(/]/g) || []).length; };
+    for (let i = 0; i < linhas.length; i++) {
+      const l = tirarComentarioToml(linhas[i]).trim();
+      if (!l) continue;
+      let m = /^\[\[?\s*(.+?)\s*\]?\]$/.exec(l);
+      if (m) { atual = raiz; for (const k of partesChaveToml(m[1])) atual = (atual[k] ||= {}); continue; }
+      m = /^((?:"(?:[^"\\]|\\.)*"|'[^']*'|[\w-]+)(?:\s*\.\s*(?:"(?:[^"\\]|\\.)*"|'[^']*'|[\w-]+))*)\s*=\s*(.*)$/.exec(l);
+      if (!m) continue;
+      let v = m[2];
+      while (v.trim().startsWith('[') && !fechado(v) && i + 1 < linhas.length) v += ' ' + tirarComentarioToml(linhas[++i]).trim();
+      const ks = partesChaveToml(m[1]);
+      let alvo = atual;
+      for (const k of ks.slice(0, -1)) alvo = (alvo[k] ||= {});
+      alvo[ks[ks.length - 1]] = valorToml(v);
+    }
+    return raiz;
+  }
+  // Traduz o [servers.X] do Halloy pro jeito do SatirIRC.
+  function servidoresDoHalloy(texto) {
+    const t = lerToml(texto);
+    return Object.entries(t.servers || {}).filter(([, s]) => s && typeof s === 'object').map(([nome, s]) => {
+      const plain = s.sasl && s.sasl.plain;
+      const tls = s.use_tls !== false;
+      const lista = (x) => (Array.isArray(x) ? x : x ? [x] : []).map(String);
+      return {
+        nome, host: s.server, porta: Number(s.port) || (tls ? 6697 : 6667), tls, inseguro: !!s.dangerously_accept_invalid_certs,
+        canais: lista(s.channels),
+        av: {
+          apelido: s.nickname || '', apelidosAlt: lista(s.alt_nicks), usuario: s.username || '', nomeReal: s.realname || '',
+          conta: (plain && plain.username) || '', modos: s.umodes || '',
+          login: plain ? 'sasl' : s.nick_password ? 'nickserv' : 'auto',
+        },
+        senha: (plain && plain.password) || s.nick_password || '',
+        pass: s.password || '',
+        cmds: lista(s.on_connect),
+        ignorado: ['nick_password_file', 'nick_password_command', 'password_file', 'password_command', 'root_cert_path']
+          .filter((k) => k in s).concat(s.sasl && s.sasl.external ? ['sasl.external'] : []),
+      };
+    });
+  }
+  async function pedirHalloy() {
+    const area = el('textarea', { name: 'toml', rows: '14', spellcheck: 'false', class: 'toml',
+      placeholder: '[servers.SATIRISMO]\nnickname = "seuapelido"\nserver = "irc.satirismo.org"\nport = 6697\nchannels = ["#SATIRISMO.ORG"]\non_connect = ["/raw OPER usuario senha"]\n\n[servers.SATIRISMO.sasl.plain]\nusername = "seuapelido"\npassword = "senha"' });
+    let lidas = null;
+    const res = await abrirModal({
+      titulo: 'Colar config do Halloy',
+      classe: 'dialogo-nerd',
+      corpo: el('div', {}, el('p', { class: 'dica', text: 'Cola aqui o pedaço [servers.ALGUMACOISA] do config.toml do Halloy (pode ser mais de um). O resto do arquivo é ignorado.' }), area),
+      botoes: [{ texto: 'Ler', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => {
+        try { lidas = servidoresDoHalloy(c.toml); } catch (e) { erro('Não entendi esse TOML: ' + e.message); return false; }
+        if (!lidas.length) { erro('Não achei nenhum [servers.ALGUMACOISA] aí.'); return false; }
+        const semHost = lidas.find((s) => !s.host);
+        if (semHost) { erro(`O [servers.${semHost.nome}] está sem server = "...".`); return false; }
+        return true;
+      },
+    });
+    if (res.botao !== 'ok') return null;
+    const ign = [...new Set(lidas.flatMap((s) => s.ignorado))];
+    if (ign.length) aviso('Ignorei (o SatirIRC ainda não faz): ' + ign.join(', '), 'erro');
+    return lidas;
+  }
+  // Importa redes inteiras: atualiza as que já existem (mesmo nome ou endereço) e cria as novas.
+  async function importarHalloy() {
+    const lidas = await pedirHalloy();
+    if (!lidas) return [];
+    const ids = [];
+    for (const s of lidas) {
+      let d = todasAsRedes().find((x) => minusculo(x.nome) === minusculo(s.nome) || minusculo(x.host) === minusculo(s.host));
+      if (!d || d.extra) {
+        const nova = { id: d ? d.id : 'r' + Date.now().toString(36) + ids.length, extra: true, nome: s.nome, host: s.host, porta: s.porta, tls: s.tls, inseguro: s.inseguro, canais: s.canais.map((c) => (/^[#&]/.test(c) ? c : '#' + c)) };
+        await salvarCfg({ redesExtras: [...(cfg.redesExtras || []).filter((x) => x.id !== nova.id), nova] });
+        const r = redes.get(nova.id);
+        if (r) { r.def = nova; r.irc.servidor = { host: nova.host, porta: nova.porta, tls: nova.tls, inseguro: nova.inseguro }; }
+        d = nova;
+      } else if (s.canais.length) {
+        await salvarCfg({ canais: { ...(cfg.canais || {}), [d.id]: s.canais } });
+      }
+      await salvarAvancado(d.id, { av: s.av, senha: s.senha || undefined, pass: s.pass || undefined, cmds: s.cmds.length ? s.cmds : undefined });
+      ids.push(d.id);
+    }
+    aviso(`${ids.length === 1 ? 'Uma rede importada' : ids.length + ' redes importadas'} do Halloy.`);
+    return ids;
+  }
+
+  // ---------------------------------------------------------------- opções
+
+  // Um <select> com os sons agrupados (modem/bipes, Satirismo, os da pessoa).
+  function selectSom(nome, tipo, valor) {
+    const sel = el('select', { name: nome });
+    const preencher = (v) => {
+      sel.replaceChildren(...SOM.opcoes(tipo, meusSons).map(([grupo, itens]) => el('optgroup', { label: grupo },
+        itens.map(([k, t]) => el('option', { value: k, text: t, selected: k === v })))));
+      if (!sel.value) sel.selectedIndex = 0;
+    };
+    preencher(valor);
+    sel.repreencher = () => preencher(sel.value);
+    return sel;
+  }
+
+  function paginaSons() {
+    const selModem = selectSom('somModem', 'modem', cfg.somModem || 'arq:modem');
+    const selBip = selectSom('somBip', 'bip', cfg.somBip || 'sint:classico');
+    const lista = el('select', { size: '4', class: 'lista-sons' });
+    const desenharLista = () => {
+      lista.replaceChildren(...(meusSons.length ? meusSons.map((n) => el('option', { value: n, text: n }))
+        : [el('option', { value: '', disabled: true, text: '(nenhum ainda)' })]));
+      selModem.repreencher();
+      selBip.repreencher();
+    };
+    desenharLista();
+    const arquivo = el('input', { type: 'file', accept: 'audio/*,.mp3,.wav,.ogg,.m4a,.opus,.flac', hidden: true });
+    arquivo.addEventListener('change', async () => {
+      const f = arquivo.files[0];
+      arquivo.value = '';
+      if (!f || !P || !P.sons) return;
+      const r = await P.sons.guardar(f.name, new Uint8Array(await f.arrayBuffer()));
+      if (r.erro) { aviso(r.erro, 'erro'); return; }
+      await listarMeusSons();
+      desenharLista();
+      lista.value = r.nome;
+      aviso(`${r.nome} guardado. Escolha ele no modem ou no bipe, ou mande com /som ${SOM.nomeCurto(r.nome)}.`, 'ok');
+    });
+    const radio = (valor, texto) => el('label', { class: 'check' },
+      el('input', { type: 'radio', name: 'bipeOnde', value: valor, checked: (cfg.bipeOnde || 'tudo') === valor }), ' ' + texto);
+    return el('div', {},
+      el('fieldset', {}, el('legend', { text: 'Modem' }),
+        check('modem', 'Tocar ao conectar (essencial)', cfg.modem !== false),
+        el('div', { class: 'linha-som' }, selModem,
+          el('button', { type: 'button', class: 'bt95', text: '▶', title: 'Ouvir', onclick: () => SOM.modem(selModem.value) }),
+          el('button', { type: 'button', class: 'bt95', text: '■', title: 'Parar', onclick: () => SOM.pararModem() }))),
+      el('fieldset', {}, el('legend', { text: 'Bipe' }),
+        check('som', 'Bipar quando falarem comigo', cfg.som !== false),
+        radio('tudo', 'No canal (quando falarem meu nome) e em mensagens privadas'),
+        radio('canal', 'Só no canal'),
+        radio('pv', 'Só em mensagens privadas'),
+        el('div', { class: 'linha-som' }, selBip,
+          el('button', { type: 'button', class: 'bt95', text: '▶', title: 'Ouvir', onclick: () => SOM.tocar(selBip.value, { maxMs: 6000 }) })),
+        el('p', { class: 'dica', text: 'Conversa privada que já está aberta na sua frente não bipa. E nada bipa enquanto o app está conectando.' })),
+      el('fieldset', {}, el('legend', { text: 'Meus sons' }),
+        el('div', { class: 'linha-som' }, lista,
+          el('div', { class: 'coluna-redes' },
+            el('button', { type: 'button', class: 'bt95', text: 'Adicionar...', onclick: () => arquivo.click() }),
+            el('button', { type: 'button', class: 'bt95', text: '▶ Ouvir', onclick: () => { if (lista.value) SOM.tocar('meu:' + lista.value, { maxMs: 12000 }); } }),
+            el('button', { type: 'button', class: 'bt95', text: 'Apagar', onclick: async () => {
+              if (!lista.value) return;
+              const n = lista.value;
+              await P.sons.apagar(n);
+              SOM.esquecerMeu(n);
+              await listarMeusSons();
+              desenharLista();
+            } }))),
+        arquivo,
+        check('sonsDosOutros', 'Tocar os sons que os outros mandarem com /som (igual o mIRC)', cfg.sonsDosOutros !== false),
+        el('p', { class: 'dica', text: 'Use essa seção para adicionar sons curtos, memes e outros (mp3, wav, ogg, m4a, opus ou flac, até 5 MB). Com /som nome, quem tiver o mesmo som no SatirIRC ouve junto. Os sons que vêm com o SatirIRC todo mundo já tem.' })));
+  }
+
+  async function dialogoOpcoes(categoria = 'conexao') {
+    await listarMeusSons();
+    if (!fundoMeu) await carregarFundoMeu();
+    const CATS = [['conexao', 'Conexão'], ['ausente', 'Ausente'], ['sons', 'Sons'], ['visual', 'Aparência']];
+    const paginas = {
+      conexao: el('div', {},
+        el('fieldset', {}, el('legend', { text: 'Quem é você' }),
+          campoTexto('nick', 'Apelido:', cfg.nick || '', { maxlength: '32' }),
+          campoTexto('nickAlt', 'Alternativo (redes de fora):', cfg.nickAlt || '', { maxlength: '32' }),
+          campoTexto('nomeReal', 'Nome (aparece no /whois):', cfg.nomeReal || 'Fã do Satirismo (SatirIRC)', { maxlength: '80' })),
+        el('p', { class: 'dica', text: 'Trocar o apelido aqui vale da próxima conexão. Pra trocar agora: Comandos → Trocar apelido.' }),
+        el('button', { type: 'button', class: 'bt95', text: 'Redes e servidores...', onclick: () => { fecharO('cancelar'); dialogoServidores(); } })),
+      ausente: el('div', {},
+        el('label', { class: 'campo' }, el('span', { text: 'Ficar ausente sozinho depois de (minutos, 0 = nunca):' }), el('input', { type: 'number', name: 'auto', min: '0', max: '600', value: String(cfg.autoAusenteMin ?? 20) })),
+        check('trocarNick', 'Trocar o apelido quando ausente (Fulano|cagando)', cfg.nickAusente !== false),
+        check('anunciar', 'Avisar nos canais quando sair e voltar', cfg.anunciarAusencia)),
+      sons: paginaSons(),
+      visual: paginaAparencia(),
+    };
+    paginas.visual.append(
+        el('fieldset', {}, el('legend', { text: 'Mostrar' }),
+          check('verArvore', 'Árvore de janelas', !cfg.esconderArvore),
+          check('verAbas', 'Abas de janelas', !cfg.esconderAbas),
+          check('verNicks', 'Lista de apelidos', !cfg.esconderNicks)),
+        el('fieldset', {}, el('legend', { text: 'Janelas' }),
+          check('autoOrganizar', 'Arrumar as janelas sozinho ao abrir ou fechar (usa o último modelo do Organizar)', cfg.autoOrganizar !== false),
+          check('abrirPv', 'Abrir janela sozinha quando alguém mandar mensagem privada', cfg.abrirPvSozinho !== false),
+          ...(P && P.plataforma !== 'mac' ? [
+            check('bandeja', 'O X manda pra bandeja (o bonequinho perto do relógio) e continua conectado', cfg.fecharPraBandeja !== false),
+            el('p', { class: 'dica', text: 'Chegou mensagem pra você com o app escondido: o bonequinho ganha uma bolinha vermelha. Pra sair de verdade: Arquivo → Sair, ou clique direito no bonequinho → Sair de verdade.' })] : [])),
+        el('fieldset', {}, el('legend', { text: 'Canais' }),
+          el('label', { class: 'campo' }, el('span', { text: 'Ao entrar num canal, mostrar o que rolou antes:' }),
+            el('select', { name: 'historicoCanal' }, ...[[0, 'nada'], [10, 'as últimas 10 mensagens'], [25, 'as últimas 25'], [50, 'as últimas 50'], [100, 'as últimas 100']]
+              .map(([n, rot]) => el('option', { value: String(n), text: rot, selected: n === historicoCanal() })))),
+          el('p', { class: 'dica', text: 'Quem guarda é o servidor (o do Satirismo guarda; rede de fora, às vezes não). Aparece apagadinho, antes da conversa de agora.' })),
+        el('fieldset', {}, el('legend', { text: 'Conversas privadas' }),
+          check('salvarPvs', 'Guardar as conversas privadas neste computador (igual o mIRC fazia)', cfg.salvarPvs !== false),
+          el('p', { class: 'dica', text: 'Ficam só aqui, num .txt por pessoa. O servidor não guarda nada. Ao abrir a conversa de novo, as últimas linhas aparecem.' }),
+          el('button', { type: 'button', class: 'bt95', text: 'Abrir a pasta das conversas', onclick: () => P && P.conversas && P.conversas.abrirPasta() })));
+    const nav = el('ul', { class: 'categorias afundado' });
+    const conteudo = el('div', { class: 'conteudo-opcoes' }, ...Object.entries(paginas).map(([k, p]) => { p.dataset.pag = k; return p; }));
+    const mostrar = (k) => {
+      for (const [id, p] of Object.entries(paginas)) p.hidden = id !== k;
+      nav.querySelectorAll('li').forEach((li) => li.classList.toggle('selecionada', li.dataset.cat === k));
+    };
+    nav.append(...CATS.map(([k, t]) => el('li', { dataset: { cat: k }, onclick: () => mostrar(k), text: t })));
+    mostrar(categoria);
+    let fecharO = () => {};
+    const res = await modal({
+      titulo: 'Opções do SatirIRC',
+      classe: 'opcoes',
+      corpo: el('div', { class: 'opcoes-corpo' }, el('div', {}, el('div', { class: 'rotulo', text: 'Categoria:' }), nav), conteudo),
+      botoes: [{ texto: 'OK', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => { const e = validarNick(c.nick.trim()); if (e) { erro(e); mostrar('conexao'); return false; } if (c.nickAlt.trim() && validarNick(c.nickAlt.trim())) { erro('Apelido alternativo: ' + validarNick(c.nickAlt.trim())); return false; } return true; },
+      aoAbrir: (_c, f) => { fecharO = f; },
+    });
+    if (res.botao !== 'ok') return;
+    const v = res.campos;
+    await salvarCfg({
+      nick: v.nick.trim(), nickAlt: v.nickAlt.trim(), nomeReal: v.nomeReal.trim() || 'Fã do Satirismo (SatirIRC)',
+      autoAusenteMin: Math.max(0, Number(v.auto) || 0), nickAusente: v.trocarNick, anunciarAusencia: v.anunciar,
+      modem: v.modem, som: v.som, somModem: v.somModem, somBip: v.somBip, bipeOnde: v.bipeOnde || 'tudo', sonsDosOutros: v.sonsDosOutros, modo: TEMAS[v.modo] ? v.modo : 'claro', ...(TEMAS[v.modo] && ehEscuro(v.modo) ? { ultimoEscuro: v.modo } : {}), tamLetra: Math.min(24, Math.max(11, Number(v.tamLetra) || 14)),
+      corMeuNick: v.usarCorMeuNick ? v.corMeuNick : '', coresNicks: v.coresNicks || 'cores', coresMirc: v.coresMirc, esconderEntradas: !v.verEntradas,
+      formatoHora: v.formatoHora || 'hm', fonteChat: v.fonteChat || '',
+      esconderArvore: !v.verArvore, esconderAbas: !v.verAbas, esconderNicks: !v.verNicks, autoOrganizar: v.autoOrganizar, abrirPvSozinho: v.abrirPv, salvarPvs: v.salvarPvs,
+      historicoCanal: Math.min(100, Math.max(0, Number(v.historicoCanal) || 0)),
+      ...('bandeja' in v ? { fecharPraBandeja: v.bandeja } : {}),
+      fundoJanelas: FUNDOS[v.fundoJanelas] ? v.fundoJanelas : '', fundoVeu: v.fundoVeu,
+    });
+    aplicarModo(cfg.modo);
+    aplicarAparencia();
+    aplicarFundo();
+    aplicarPartes();
+    document.documentElement.style.setProperty('--tam', cfg.tamLetra + 'px');
+  }
+
+  function paginaAparencia() {
+    const tema = temaAtual();
+    const radio = (nome, valor, texto, marcado) => el('label', { class: 'check' }, el('input', { type: 'radio', name: nome, value: valor, checked: marcado }), ' ' + texto);
+    const CORES = [['#d40000', 'Vermelho'], ['#e06c00', 'Laranja'], ['#c8a000', 'Mostarda'], ['#119911', 'Verde'], ['#00a0a0', 'Turquesa'],
+      ['#2050e0', 'Azul'], ['#7a2be0', 'Roxo'], ['#d0309a', 'Rosa'], ['#8b5a2b', 'Marrom'], ['#808080', 'Cinza']];
+    const corInput = el('input', { type: 'color', name: 'corMeuNick', value: cfg.corMeuNick || '#d40000', title: 'Escolher qualquer cor' });
+    const usar = el('input', { type: 'checkbox', name: 'usarCorMeuNick', checked: !!cfg.corMeuNick });
+    const exemplo = el('span', { class: 'nick exemplo-nick' });
+    const previa = () => { exemplo.textContent = '<' + (cfg.nick || 'eu') + '>'; exemplo.style.color = usar.checked ? corInput.value : ''; };
+    const amostras = el('span', { class: 'amostras-cor' }, ...CORES.map(([c, n]) => el('button', {
+      type: 'button', class: 'amostra-cor', title: n, style: `background:${c}`,
+      onclick: () => { corInput.value = c; usar.checked = true; previa(); },
+    })));
+    corInput.addEventListener('input', () => { usar.checked = true; previa(); });
+    usar.addEventListener('change', previa);
+    previa();
+    const FONTES = [['', 'A do tema'], ['"Lucida Console", monospace', 'Lucida Console'], ['Consolas, monospace', 'Consolas'],
+      ['"Courier New", monospace', 'Courier New'], ['"VT323", monospace', 'VT323 (DOS)'], ['Tahoma, "Segoe UI", sans-serif', 'Tahoma'],
+      ['"Segoe UI", Tahoma, sans-serif', 'Segoe UI'], ['Verdana, sans-serif', 'Verdana'], ['"Comic Sans MS", cursive', 'Comic Sans (pelo meme)']];
+    const fonte = el('select', { name: 'fonteChat' }, ...FONTES.map(([v, n]) => el('option', { value: v, text: n, selected: (cfg.fonteChat || '') === v })));
+    return el('div', {},
+      el('fieldset', {}, el('legend', { text: 'Tema' }),
+        ...Object.entries(TEMAS).map(([k, T]) => radio('modo', k, T.nome, tema === k))),
+      el('fieldset', {}, el('legend', { text: 'Letra das conversas' }),
+        el('div', { class: 'linha-som' }, el('span', { text: 'Fonte:' }), fonte,
+          el('span', { text: 'Tamanho:' }), el('input', { type: 'number', name: 'tamLetra', min: '11', max: '24', value: String(cfg.tamLetra || 14), style: 'width:56px' }))),
+      el('fieldset', {}, el('legend', { text: 'Apelidos' }),
+        el('div', { class: 'linha-som' }, el('label', { class: 'check', style: 'white-space:nowrap' }, usar, ' Minha cor:'), amostras, corInput, exemplo),
+        radio('coresNicks', 'cores', 'Cada apelido com uma cor (igual o mIRC)', cfg.coresNicks !== 'uma'),
+        radio('coresNicks', 'uma', 'Todos os apelidos da mesma cor (menos poluído)', cfg.coresNicks === 'uma')),
+      el('fieldset', {}, el('legend', { text: 'Mensagens' }),
+        el('div', { class: 'linha-som' }, el('span', { text: 'Hora:' }),
+          radio('formatoHora', 'hm', '[16:20]', (cfg.formatoHora || 'hm') === 'hm'),
+          radio('formatoHora', 'hms', '[16:20:42]', cfg.formatoHora === 'hms'),
+          radio('formatoHora', 'nenhuma', 'sem hora', cfg.formatoHora === 'nenhuma')),
+        check('coresMirc', 'Mostrar as cores que o pessoal manda (códigos do mIRC)', cfg.coresMirc !== false),
+        check('verEntradas', 'Mostrar quem entra e sai dos canais', cfg.esconderEntradas !== true)),
+      paginaFundo(),
+      el('p', { class: 'dica', text: 'O botão Escuro da barra alterna entre o Claro e o último tema escuro que você usou.' }));
+  }
+
+  function paginaFundo() {
+    const atual = cfg.fundoJanelas || '';
+    const tomMeu = el('span', { class: 'dica' });
+    const contarTom = () => { tomMeu.textContent = fundoMeu ? (fundoMeu.tom === 'escuro' ? ' (escura: as letras ficam claras)' : ' (clara: as letras ficam escuras)') : ' (nenhuma escolhida ainda)'; };
+    contarTom();
+    const amostra = (k) => {
+      const f = k === 'meu' ? fundoMeu : FUNDOS[k];
+      return el('span', { class: 'amostra-fundo', style: f && f.url ? `background-image:url("${f.url}");background-color:${f.cor || '#fff'}` : '' });
+    };
+    const radios = Object.entries(FUNDOS).map(([k, f]) => el('label', { class: 'check opcao-fundo' },
+      el('input', { type: 'radio', name: 'fundoJanelas', value: k, checked: atual === k }), ' ', k ? amostra(k) : null, ' ' + f.nome, k === 'meu' ? tomMeu : null));
+    const arquivo = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true });
+    arquivo.addEventListener('change', async () => {
+      const f = arquivo.files[0];
+      arquivo.value = '';
+      if (!f || !P || !P.fundo) return;
+      const r = await P.fundo.guardar(new Uint8Array(await f.arrayBuffer()));
+      if (r.erro) { aviso(r.erro, 'erro'); return; }
+      fundoMeu = { url: r.url, tom: await tomDaImagem(r.url) };
+      contarTom();
+      const radioMeu = radios[radios.length - 1].querySelector('input');
+      radioMeu.checked = true;
+      const velha = radios[radios.length - 1].querySelector('.amostra-fundo');
+      const nova = amostra('meu');
+      if (velha) velha.replaceWith(nova); else radioMeu.after(' ', nova);
+    });
+    return el('fieldset', {}, el('legend', { text: 'Fundo das conversas' }),
+      ...radios,
+      el('div', { class: 'linha-som' },
+        el('button', { type: 'button', class: 'bt95', text: 'Escolher imagem...', onclick: () => arquivo.click() }), arquivo),
+      check('fundoVeu', 'Na imagem minha, clarear ou escurecer um pouco pra dar pra ler', cfg.fundoVeu !== false),
+      el('p', { class: 'dica', text: 'Fundo escuro deixa as letras claras sozinho (e vice-versa), em qualquer tema.' }));
+  }
+
+  // ---------------------------------------------------------------- macros do usuário
+
+  // Rodízio: cada vez sai uma linha, embaralhada, sem repetir até passar por todas
+  // (igual os personagens). Ex.: F2 = um "Bom dia, grupo" diferente por dia.
+  const sacolasMacro = new Map();
+  function linhaDoRodizio(m) {
+    const linhas = m.texto.split(/\r?\n/).filter((l) => l.trim());
+    const chave = m.id + '|' + linhas.join('\n');
+    let sac = sacolasMacro.get(chave);
+    if (!sac || !sac.length) {
+      sac = linhas.map((_, i) => i);
+      for (let i = sac.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [sac[i], sac[j]] = [sac[j], sac[i]]; }
+      sacolasMacro.set(chave, sac);
+    }
+    return linhas[sac.pop()] || '';
+  }
+
+  async function rodarMacro(m) {
+    const b = precisaConversa();
+    if (!b) return;
+    const escolhido = m.modo === 'rodizio' ? linhaDoRodizio(m) : m.texto;
+    let alvo = null;
+    if (escolhido.includes('{alvo}')) {
+      alvo = await escolherAlvo(m.nome, 'aplicar');
+      if (!alvo) return;
+    }
+    const vars = { alvo: alvo || '', canal: b.nome, eu: b.rede.irc.nick, hora: hora(new Date()), rede: b.rede.def.nome };
+    const texto = escolhido.replace(/\{(alvo|canal|eu|hora|rede)\}/g, (_, k) => vars[k]);
+    for (const l of texto.split(/\r?\n/)) if (l.trim()) processar(l, b);
+  }
+
+  async function dialogoMacros() {
+    let macros = (cfg.macros || []).map((m) => ({ ...m }));
+    let sel = macros[0] ? macros[0].id : null;
+    const lista = el('ul', { class: 'lista-macros afundado' });
+    const nome = el('input', { type: 'text', maxlength: '40' });
+    const tecla = el('select', {}, el('option', { value: '', text: '(nenhuma)' }), ...['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'].map((f) => el('option', { value: f, text: f })));
+    const texto = el('textarea', { rows: '6', spellcheck: 'false', maxlength: '8000' });
+    const modo = el('select', {},
+      el('option', { value: 'tudo', text: 'Manda todas as linhas, uma depois da outra' }),
+      el('option', { value: 'rodizio', text: 'Rodízio: sorteia uma linha por vez, sem repetir até acabar' }));
+    const editor = el('div', { class: 'editor-macro' },
+      el('label', { class: 'campo' }, el('span', { text: 'Nome:' }), nome),
+      el('label', { class: 'campo' }, el('span', { text: 'Tecla de atalho:' }), tecla),
+      el('label', { class: 'campo' }, el('span', { text: 'Cada vez que rodar:' }), modo),
+      el('label', { class: 'campo' }, el('span', { text: 'O que manda (uma linha por mensagem, ou uma frase por linha no rodízio; pode usar /me, /join, qualquer comando):' }), texto),
+      el('p', { class: 'dica', text: 'Variáveis: {alvo} (pergunta em quem), {canal}, {eu}, {hora}, {rede}. Ex.: /me joga um balde de água fria em {alvo}. No rodízio, escreva vários "Bom dia, grupo" diferentes, um por linha, e cada F2 manda um.' }));
+    const guardar = () => {
+      const m = macros.find((x) => x.id === sel);
+      if (!m) return;
+      m.nome = nome.value.trim() || 'Sem nome';
+      m.tecla = tecla.value;
+      m.texto = texto.value;
+      m.modo = modo.value;
+    };
+    const desenhar = () => {
+      lista.replaceChildren(...macros.map((m) => el('li', { class: m.id === sel ? 'selecionada' : '', onclick: () => { guardar(); sel = m.id; desenhar(); } },
+        el('span', { text: m.nome }), m.tecla ? el('small', { text: ' ' + m.tecla }) : null, m.modo === 'rodizio' ? el('small', { text: ' ↻', title: 'Rodízio' }) : null)));
+      const m = macros.find((x) => x.id === sel);
+      editor.hidden = !m;
+      if (m) { nome.value = m.nome; tecla.value = m.tecla || ''; texto.value = m.texto; modo.value = m.modo || 'tudo'; }
+    };
+    for (const campo of [nome, tecla, texto, modo]) campo.addEventListener('input', () => { guardar(); if (campo === nome) lista.querySelector('.selecionada span').textContent = nome.value; });
+    desenhar();
+    const res = await modal({
+      titulo: 'Meus macros',
+      classe: 'dialogo-macros',
+      corpo: el('div', { class: 'duas-colunas larga-dir' },
+        el('div', {}, lista,
+          el('div', { class: 'botoes-lista' },
+            el('button', { type: 'button', class: 'bt95', text: 'Novo', onclick: () => { guardar(); const m = { id: 'm' + Date.now().toString(36), nome: 'Macro novo', tecla: '', texto: '' }; macros.push(m); sel = m.id; desenhar(); nome.select(); } }),
+            el('button', { type: 'button', class: 'bt95', text: 'Apagar', onclick: () => { macros = macros.filter((x) => x.id !== sel); sel = macros[0] ? macros[0].id : null; desenhar(); } }),
+            el('button', { type: 'button', class: 'bt95', text: 'Testar', onclick: () => { guardar(); const m = macros.find((x) => x.id === sel); if (m) rodarMacro(m); } }))),
+        editor),
+      botoes: [{ texto: 'Salvar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+    });
+    if (res.botao !== 'ok') return;
+    guardar();
+    // Uma tecla só pode ter um dono.
+    const usadas = new Set();
+    for (const m of macros) { if (m.tecla && usadas.has(m.tecla)) m.tecla = ''; if (m.tecla) usadas.add(m.tecla); }
+    await salvarCfg({ macros });
+    aviso('Macros salvos.', 'ok');
+  }
+
+  // ---------------------------------------------------------------- personagens
+
+  // A coleção pessoal mora no cfg; o personagens.js só recebe a lista.
+  function personagens() { PERS.definirColecao(cfg.falasProprias || []); return PERS.todos(); }
+
+  async function dialogoPersonagens() {
+    const ultimo = el('div', { class: 'ultimo-dito afundado', text: 'Clique num personagem pra ele falar na conversa em foco.' });
+    const grade = el('div', { class: 'grade-personagens' });
+    const desenhar = () => grade.replaceChildren(
+      ...personagens().map((p) => el('button', {
+        type: 'button', class: 'bt95 personagem' + (p.meu ? ' meu' : ''), title: `Mandar uma fala (assina: ${p.nome}). ${PERS.quantas(p)} falas.`,
+        onclick: () => mandarPersonagem(p, ultimo),
+      }, el('b', { text: p.titulo || p.nome }), el('small', { text: p.serie + (p.temMeus ? ` +${p.temMeus} suas` : '') }))),
+      el('button', { type: 'button', class: 'bt95 personagem adicionar', title: 'Guardar uma fala na sua coleção', onclick: async () => { if (await dialogoNovaFala()) desenhar(); } },
+        el('b', { text: '+ Adicionar fala' }), el('small', { text: 'Sua coleção pessoal' })));
+    desenhar();
+    await modal({
+      titulo: 'Personagens do Satirismo',
+      classe: 'dialogo-personagens',
+      corpo: el('div', {}, grade, ultimo),
+      botoes: [
+        { texto: 'Fechar', valor: 'fechar', primario: true },
+        { texto: '🎲 Qualquer um', valor: 'sortear' },
+      ],
+      cancelar: 'fechar',
+      validar: async (botao) => {
+        if (botao === 'sortear') { const t = personagens(); mandarPersonagem(t[Math.floor(Math.random() * t.length)], ultimo); return false; }
+        return true;
+      },
+    });
+  }
+  function mandarPersonagem(p, mostrador) {
+    const b = precisaConversa();
+    if (!b) return;
+    const linhas = PERS.falar(p);
+    for (const l of linhas) b.rede.irc.mensagem(b.nome, l);
+    if (mostrador) mostrador.replaceChildren(...linhas.map((l) => el('div', {}, formatar(l))));
+  }
+
+  // Frase + autor entram na coleção pessoal. Autor que já é da casa ganha a fala na sacola dele.
+  async function dialogoNovaFala() {
+    const autores = [...new Set([...PERS.PERSONAGENS.map((p) => p.nome), ...(cfg.falasProprias || []).map((f) => f.autor)])];
+    const lista = el('ul', { class: 'lista-falas afundado' });
+    let falas = (cfg.falasProprias || []).map((f) => ({ ...f }));
+    const desenharLista = () => lista.replaceChildren(...(falas.length ? falas.map((f, i) => el('li', {},
+      el('span', { class: 'frase', text: `“${f.frase}” — ${f.autor}` }),
+      el('button', { type: 'button', class: 'bt95 mini', text: '×', title: 'Tirar da coleção', onclick: () => { falas.splice(i, 1); desenharLista(); } })))
+      : [el('li', { class: 'vazio', text: 'Nenhuma fala sua ainda.' })]));
+    desenharLista();
+    const res = await modal({
+      titulo: 'Adicionar fala',
+      classe: 'dialogo-nova-fala',
+      porCima: true,
+      corpo: el('div', {},
+        el('label', { class: 'campo' }, el('span', { text: 'Frase:' }), el('textarea', { name: 'frase', rows: '3', maxlength: '400', spellcheck: 'false' })),
+        el('label', { class: 'campo' }, el('span', { text: 'Autor (quem assina):' }),
+          el('input', { type: 'text', name: 'autor', maxlength: '40', list: 'autores-falas' }),
+          el('datalist', { id: 'autores-falas' }, autores.map((a) => el('option', { value: a })))),
+        el('p', { class: 'dica', text: 'Se o autor for um personagem da casa (ex.: Paçé), a fala entra na sacola dele. Se não, o autor vira um botão novo.' }),
+        el('div', { class: 'rotulo', text: 'Sua coleção:' }), lista),
+      botoes: [{ texto: 'Guardar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => {
+        const frase = c.frase.trim(), autor = c.autor.trim();
+        if (!frase && !autor) return true; // só quis apagar
+        if (!frase) { erro('Falta a frase.'); return false; }
+        if (!autor) { erro('Falta o autor. Toda fala tem dono, nem que seja "Anônimo do ônibus".'); return false; }
+        return true;
+      },
+    });
+    if (res.botao !== 'ok') return false;
+    const frase = res.campos.frase.trim().replace(/\s+/g, ' '), autor = res.campos.autor.trim();
+    if (frase && autor) {
+      const casa = PERS.daCasa(autor);
+      falas.push({ frase, autor: casa ? casa.nome : autor });
+    }
+    await salvarCfg({ falasProprias: falas });
+    if (frase && autor) aviso(`Guardada na coleção: ${autor}.`, 'ok');
+    return true;
+  }
+
+  // ---------------------------------------------------------------- outros pop-ups
+
+  async function escolherAlvo(titulo, verbo) {
+    const b = bufferFoco();
+    if (b && b.tipo === 'pv') return b.nome;
+    if (!b || b.tipo !== 'canal') { aviso('Abre um canal primeiro.', 'erro'); return null; }
+    const nicks = nicksOrdenados(b.rede, b.nome).map((n) => n.nick).filter((n) => !b.rede.irc.souEu(n));
+    if (!nicks.length) { aviso('Não tem ninguém aqui além de você. Triste.', 'erro'); return null; }
+    const sel = el('select', { name: 'alvo', size: String(Math.min(10, Math.max(4, nicks.length))) }, nicks.map((n, i) => el('option', { value: n, selected: i === 0, text: n })));
+    const res = await modal({
+      titulo,
+      corpo: el('label', { class: 'campo' }, el('span', { text: `Em quem ${verbo}?` }), sel),
+      botoes: [{ texto: 'Vai', valor: 'ok', primario: true }, { texto: 'Deixa quieto', valor: 'cancelar' }],
+      aoAbrir: (_c, fechar) => sel.addEventListener('dblclick', () => fechar('ok')),
+    });
+    return res.botao === 'ok' ? res.campos.alvo : null;
+  }
+
+  function mandarAscii(a, b = conversaAtual()) {
+    if (!b) return;
+    for (const l of a.linhas) b.rede.irc.mensagem(b.nome, l);
+  }
+
+  async function popupAscii() {
+    const b = precisaConversa();
+    if (!b) return;
+    const lista = el('div', { class: 'ascii-lista' });
+    let fecharA = () => {};
+    const desenhar = () => {
+      const meus = cfg.asciiProprios || [];
+      lista.replaceChildren(
+        ...[...meus.map((a) => ({ ...a, meu: true })), ...M.ASCII].map((a) => el('button', {
+          type: 'button', class: 'bt95 ascii' + (a.meu ? ' meu' : ''), title: a.nome + (a.comando ? ` (/${a.comando})` : ''),
+          onclick: () => { mandarAscii(a, b); fecharA('fechar'); },
+        }, el('pre', {}, formatar(a.linhas.join('\n'))), el('small', { text: a.nome + (a.comando ? ` · /${a.comando}` : '') }))),
+        el('button', { type: 'button', class: 'bt95 ascii ascii-novo', title: 'Guardar um ASCII seu', onclick: async () => { if (await dialogoNovoAscii()) desenhar(); } },
+          el('pre', { text: '+' }), el('small', { text: 'Adicionar ASCII' })));
+    };
+    desenhar();
+    await modal({ titulo: 'ASCII emojis', classe: 'dialogo-ascii', corpo: lista, botoes: [{ texto: 'Fechar', valor: 'fechar', primario: true }], cancelar: 'fechar', aoAbrir: (_c, f) => { fecharA = f; } });
+  }
+
+  // ASCII da pessoa, com comando (/nome) e tecla de atalho opcionais.
+  async function dialogoNovoAscii() {
+    let meus = (cfg.asciiProprios || []).map((a) => ({ ...a }));
+    const lista = el('ul', { class: 'lista-falas afundado' });
+    const desenharLista = () => lista.replaceChildren(...(meus.length ? meus.map((a, i) => el('li', {},
+      el('span', { class: 'frase', text: `${a.linhas.join(' ')}  — ${a.nome}${a.comando ? ` (/${a.comando})` : ''}` }),
+      el('button', { type: 'button', class: 'bt95 mini', text: '×', title: 'Apagar', onclick: () => { meus.splice(i, 1); desenharLista(); } })))
+      : [el('li', { class: 'vazio', text: 'Nenhum ASCII seu ainda.' })]));
+    desenharLista();
+    const teclas = ['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'];
+    const ocupadas = new Set((cfg.macros || []).map((m) => m.tecla).filter(Boolean));
+    const res = await modal({
+      titulo: 'Adicionar ASCII',
+      classe: 'dialogo-nova-fala',
+      porCima: true,
+      corpo: el('div', {},
+        el('label', { class: 'campo' }, el('span', { text: 'O ASCII (pode ter mais de uma linha, mas o canal agradece se for uma):' }),
+          el('textarea', { name: 'arte', rows: '3', maxlength: '600', spellcheck: 'false', class: 'arte-ascii' })),
+        el('label', { class: 'campo' }, el('span', { text: 'Nome:' }), el('input', { type: 'text', name: 'nome', maxlength: '40', placeholder: 'ex.: Cara de segunda-feira' })),
+        el('div', { class: 'duas-colunas' },
+          el('label', { class: 'campo' }, el('span', { text: 'Comando (opcional):' }), el('input', { type: 'text', name: 'comando', maxlength: '20', placeholder: 'ex.: segunda → /segunda' })),
+          el('label', { class: 'campo' }, el('span', { text: 'Tecla (opcional, vira macro):' }),
+            el('select', { name: 'tecla' }, el('option', { value: '', text: '(nenhuma)' }), ...teclas.map((t) => el('option', { value: t, text: t + (ocupadas.has(t) ? ' (troca a atual)' : '') }))))),
+        el('div', { class: 'rotulo', text: 'Seus ASCII:' }), lista),
+      botoes: [{ texto: 'Guardar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => {
+        const arte = c.arte.replace(/\s+$/, '');
+        if (!arte.trim() && !c.nome.trim()) return true; // só quis apagar
+        if (!arte.trim()) { erro('Falta o ASCII.'); return false; }
+        const cmd = minusculo(c.comando.trim().replace(/^\//, ''));
+        if (cmd && !/^[a-z0-9_-]{1,20}$/.test(cmd)) { erro('Comando: só letras sem acento, números, - e _.'); return false; }
+        if (cmd && COMANDOS[cmd]) { erro(`/${cmd} já é um comando do SatirIRC. Escolhe outro.`); return false; }
+        if (cmd && meus.some((a) => a.comando === cmd)) { erro(`/${cmd} já é de outro ASCII seu.`); return false; }
+        return true;
+      },
+    });
+    if (res.botao !== 'ok') return false;
+    const v = res.campos;
+    const linhas = v.arte.replace(/\s+$/, '').split(/\r?\n/).filter((l) => l.trim()).slice(0, 8);
+    let macros = cfg.macros || [];
+    if (linhas.length) {
+      const novo = { id: 'a' + Date.now().toString(36), nome: v.nome.trim() || linhas[0].slice(0, 30), linhas, comando: minusculo(v.comando.trim().replace(/^\//, '')) || '' };
+      meus.push(novo);
+      if (v.tecla) {
+        // Vira um macro de verdade (Meus macros), pra tecla funcionar igual às outras.
+        macros = macros.map((m) => (m.tecla === v.tecla ? { ...m, tecla: '' } : m));
+        macros.push({ id: 'm' + Date.now().toString(36), nome: 'ASCII: ' + novo.nome, tecla: v.tecla, texto: linhas.map((l) => (l.startsWith('/') ? '/' + l : l)).join('\n') });
+      }
+      aviso(`ASCII guardado${novo.comando ? `. Use /${novo.comando}` : ''}${v.tecla ? ` ou ${v.tecla}` : ''}.`, 'ok');
+    }
+    await salvarCfg({ asciiProprios: meus, macros });
+    return true;
+  }
+
+  async function dialogoArco() {
+    const b = precisaConversa();
+    if (!b) return;
+    const entrada = janelas.get(focoChave).entrada;
+    const res = await modal({
+      titulo: 'Arco-íris',
+      corpo: campoTexto('texto', 'O que escrever colorido?', entrada.value, { maxlength: '120' }),
+      botoes: [{ texto: 'Mandar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+    });
+    if (res.botao === 'ok' && res.campos.texto.trim()) { b.rede.irc.mensagem(b.nome, M.arcoIris(res.campos.texto.trim())); entrada.value = ''; }
+  }
+
+  const AJUDA = [
+    ['/join #canal', 'entra num canal (se não existe, cria)'],
+    ['/part', 'sai do canal'],
+    ['/msg apelido texto', 'mensagem privada'],
+    ['/me faz algo', 'ação: "* Fulano faz algo"'],
+    ['/nick NovoApelido', 'troca de apelido'],
+    ['/away motivo · /back', 'fica ausente / volta'],
+    ['/np', 'conta o que você tá ouvindo'],
+    ['/slap · /zoar apelido', 'a truta / zoação aleatória'],
+    ['/fala louco', 'fala de personagem (hipster, tiozaro, paze, saro, louco, mansur, ernesto, coppelli, satanboy, magalzao, sessenta3, screw, bielfael, esfregar, satirzinho, ou o autor de uma fala sua)'],
+    ['/som nome [texto]', 'toca um som pra todo mundo que tem o mesmo (ex.: /som legal-demais)'],
+    ['/semsom  /comsom', 'desliga/liga os /som no canal pra todo mundo (modo +C, precisa ser @)'],
+    ['/enviar', 'manda um arquivo. No canal: sobe pro satirismo.org/arq (até 25 MB) e cola o link. Na conversa privada: vai direto. Ou arrasta o arquivo pra janela'],
+    ['/direto apelido', 'manda um arquivo direto pro computador da pessoa (sem limite de tamanho, não passa pelo servidor; ela precisa aceitar)'],
+    ['/arco texto', 'texto colorido'],
+    ['/dado · /moeda · /8ball pergunta', 'sorte e azar'],
+    ['/whois apelido', 'quem é a pessoa'],
+    ['/topic texto', 'muda o assunto do canal'],
+    ['/server endereco[:porta]', 'conecta em outra rede'],
+    ['/registrar', 'registra seu apelido no Satirismo'],
+    ['/canais', 'lista de canais da rede'],
+    ['/ns ... · /cs ...', 'fala com o NickServ / ChanServ'],
+    ['/clear', 'limpa a janela'],
+    ['/quote LINHA', 'comando IRC cru'],
+  ];
+  const ATALHOS = [
+    ['Ctrl+Tab', 'próxima janela'], ['Ctrl+1 a 4', 'pula pro painel'], ['F1', 'esta ajuda'], ['F2 a F12', 'seus macros'],
+    ['Alt+O / Alt+M / Alt+P', 'opções / macros / personagens'], ['Tab', 'completa apelido'], ['↑ ↓', 'repete o que você escreveu'],
+    ['Ctrl+K / Ctrl+B', 'cor / negrito (códigos do mIRC)'], ['Ctrl + / Ctrl -', 'letra maior / menor'],
+  ];
+  function popupAjuda() {
+    modal({
+      titulo: 'Ajuda do SatirIRC',
+      classe: 'ajuda',
+      corpo: el('div', {},
+        el('p', { text: 'Escreve e aperta Enter. Clica numa conversa na árvore ou nas abas pra abrir a janela dela. As janelas se arrastam pela barra de título e mudam de tamanho pelo canto de baixo. O botão Organizar arruma tudo de uma vez (cascata, lado a lado, grade, canal + conversas). Dois cliques num apelido abre conversa privada; botão direito mostra mais opções.' }),
+        el('fieldset', {}, el('legend', { text: 'Comandos' }), el('table', {}, AJUDA.map(([c, d]) => el('tr', {}, el('td', {}, el('code', { text: c })), el('td', { text: d }))))),
+        el('fieldset', {}, el('legend', { text: 'Atalhos' }), el('table', {}, ATALHOS.map(([c, d]) => el('tr', {}, el('td', {}, el('code', { text: c })), el('td', { text: d })))))),
+      botoes: [{ texto: 'Entendi', valor: 'ok', primario: true }],
+      cancelar: 'ok',
+    });
+  }
+  function popupSobre() {
+    modal({
+      titulo: 'Sobre o SatirIRC',
+      classe: 'aviso-idade',
+      corpo: el('div', { class: 'com-icone sobre' }, el('img', { src: 'logo.png', class: 'logo-sobre', alt: '' }), el('div', {},
+        el('p', {}, el('b', { text: `SatirIRC ${VERSAO_APP}` })),
+        el('p', { text: 'O cliente de IRC oficial do Satirismo.org. Herdeiro espiritual de um tempo aonde RastaScript e NinjaScript eram moeda de troca e quando todo script vinha com vírus de brinde (este não vem).' }),
+        el('p', { text: 'Resgatando conexões humanalógicas em tempos de psicose I.A.' }),
+        el('p', { text: 'Castigat Ridendo Mores.' }),
+        ...responsabilidade(),
+        el('p', { class: 'dica' }, 'satirismo.org + ', el('a', { href: 'https://x.com/zaro', text: '@zaro', onclick: (e) => { e.preventDefault(); if (P) P.abrirLink('https://x.com/zaro'); else window.open('https://x.com/zaro'); } }), ' versão dev. 2026'))),
+      botoes: [{ texto: 'OK', valor: 'ok', primario: true }],
+      cancelar: 'ok',
+    });
+  }
+
+  // ---------------------------------------------------------------- menus de contexto
+
+  function menuDaJanela(e, b) {
+    const j = janelas.get(b.chave);
+    const itens = [['Abrir', () => abrir(b.chave)]];
+    if (j && j.estado !== 'min') itens.push(['Minimizar', () => minimizar(b.chave)]);
+    if (j) itens.push(['Fechar a janela', () => fecharJanela(b.chave)]);
+    itens.push('-');
+    if (b.tipo === 'status') {
+      itens.push(['Lista de canais...', () => abrirExplorador(b.rede), { se: () => b.rede.irc.registrado }]);
+      itens.push([b.rede.irc.conectado ? 'Desconectar' : 'Conectar', () => (b.rede.irc.conectado ? desconectarRede(b.rede) : conectarRede(b.rede.id, { manual: true }))]);
+      if (!b.rede.def.padrao) itens.push(['Fechar esta rede', () => fecharRede(b.rede)]);
+    } else {
+      if (b.tipo === 'canal' && !b.ativoNoCanal && b.rede.irc.registrado) itens.push(['Entrar de novo', () => b.rede.irc.entrar(b.nome)]);
+      itens.push([b.tipo === 'canal' ? 'Sair do canal' : 'Fechar a conversa', () => fecharBuffer(b.chave)]);
+    }
+    abrirMenuFlutuante(e.clientX, e.clientY, itens, b.tipo === 'status' ? b.rede.def.nome : b.nome);
+  }
+
+  function menuDoNick(e, nick) {
+    const b = bufferFoco();
+    if (!b) return;
+    const r = b.rede;
+    const c = b.tipo === 'canal' ? r.irc.canal(b.nome) : null;
+    const meu = c && c.nicks.get(minusculo(r.irc.nick));
+    const souOp = meu && /[~&@%]/.test(meu.prefixos);
+    const itens = [
+      ['✉ Conversa privada', () => abrirPv(r, nick)],
+      ['🔎 Quem é (whois)', () => r.irc.whois(nick)],
+      ['🐟 Slap', () => b.tipo !== 'status' && r.irc.acao(b.nome, M.slap(nick))],
+      ['🔥 Zoar', () => b.tipo !== 'status' && r.irc.mensagem(b.nome, M.zoar(nick))],
+    ];
+    if (souOp) {
+      itens.push('-', ['⬆ Dar @', () => r.irc.enviar(`MODE ${b.nome} +o ${nick}`)], ['⬇ Tirar @', () => r.irc.enviar(`MODE ${b.nome} -o ${nick}`)],
+        ['🗣 Dar voz', () => r.irc.enviar(`MODE ${b.nome} +v ${nick}`)],
+        ['👢 Chutar', () => r.irc.enviar(`KICK ${b.nome} ${nick} :chutado pelo SatirIRC. Vai com Deus.`)],
+        ['🔨 Banir e chutar', () => { r.irc.enviar(`MODE ${b.nome} +b ${nick}!*@*`); r.irc.enviar(`KICK ${b.nome} ${nick} :banido. Volta em outra encarnação.`); }]);
+    }
+    abrirMenuFlutuante(e.clientX, e.clientY, itens, nick);
+  }
+
+  function fecharBuffer(chave) {
+    const b = buffers.get(chave);
+    if (!b || b.tipo === 'status') return;
+    if (b.tipo === 'canal' && b.rede.irc.canal(b.nome)) b.rede.irc.sairCanal(b.nome, M.saida());
+    fecharJanela(chave);
+    buffers.delete(chave);
+    desenharNavegacao();
+  }
+
+  function fecharRede(r) {
+    if (r.def.padrao) return;
+    clearTimeout(r.timer);
+    r.irc.sair(M.saida());
+    for (const [k, b] of [...buffers]) if (b.rede === r) { fecharJanela(k); buffers.delete(k); }
+    redes.delete(r.id);
+    desenharNavegacao();
+  }
+
+  function abrirPv(r, nick) { const b = buffer(r, nick, 'pv'); abrir(b.chave); }
+
+  function proximaJanela(d) {
+    const todas = [...buffers.values()];
+    if (!todas.length) return;
+    const i = todas.findIndex((b) => b.chave === focoChave);
+    const prox = todas[(i + d + todas.length) % todas.length];
+    abrir(prox.chave);
+  }
+
+  // ---------------------------------------------------------------- arquivos (satirismo.org/arq)
+  // Só na rede do Satirismo e logado numa conta: o Ergo assina um JWT (EXTJWT) que prova
+  // a conta, o processo principal sobe o arquivo e o link vai pra conversa.
+  const MAX_ARQ = 25 * 1024 * 1024;
+  const tamBonito = (n) => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+  const LINK_SOM = /\/arq\/[a-z0-9]{12}\/[^/?#]+\.(mp3|ogg|oga|opus|wav|m4a|flac)$/i;
+
+  // ---------------------------------------------------------------- transferência direta (ui/p2p.js)
+  // Em conversa privada o arquivo vai direto (WebRTC), sem limite de tamanho e sem passar pelo
+  // servidor. Se a conexão direta não abrir, o plano B é o satirismo.org/arq (logado, até 25 MB).
+  const transferencias = new Map();   // id -> item da linha
+  const P2P = (window.SatirP2P && P && P.direto) ? window.SatirP2P.criar({
+    mandar: (redeId, nick, texto) => {
+      const r = redes.get(redeId);
+      if (r && r.irc.registrado) r.irc.enfileirar(() => r.irc.enviar(`PRIVMSG ${nick} :\x01SATIRP2P ${texto}\x01`));
+    },
+    evento: (t) => mostrarTransferencia(t),
+    disco: P.direto,
+  }) : null;
+
+  function fimDaTransferencia(t) {
+    const planoB = t.planoB ? ` ${t.planoB}` : '';
+    if (t.estado === 'expirou') return `a oferta expirou (${t.papel === 'envia' ? `${t.nick} não aceitou; talvez não use SatirIRC` : 'você não respondeu'}).${planoB}`;
+    if (t.estado === 'falhou') return `não rolou: ${t.motivo}.${planoB}`;
+    return `${t.motivo || t.estado}.${planoB}`;
+  }
+
+  function mostrarTransferencia(t) {
+    const r = redes.get(t.rede);
+    if (!r) return;
+    let item = transferencias.get(t.id);
+    if (!item) {
+      const b = buffer(r, t.nick, 'pv');
+      linha(b, { tipo: 'transfer', t });
+      item = b.linhas[b.linhas.length - 1];
+      transferencias.set(t.id, item);
+      if (t.papel === 'recebe') {
+        if (cfg.abrirPvSozinho !== false && !janelas.has(b.chave)) abrir(b.chave, { semFoco: true });
+        if (deveBipar(r, b, { pv: true })) SOM.bip(cfg.somBip);
+        if (P) P.chamarAtencao(`${t.nick} quer te mandar um arquivo`, `${t.nome} (${tamBonito(t.tamanho)})`);
+      }
+    }
+    // Plano B de quem manda: a conexão direta não abriu (ou a pessoa não usa SatirIRC).
+    // Só com clique: pelo servidor o arquivo fica 30 dias lá e quem tiver o link baixa.
+    if (t.papel === 'envia' && (t.estado === 'falhou' || t.estado === 'expirou') && !t.planoB) {
+      if (r.def.padrao && r.irc.conta && t.tamanho <= MAX_ARQ) {
+        t.planoB = 'Plano B: mandar pelo satirismo.org/arq (fica lá 30 dias, e quem tiver o link baixa).';
+        t.podePlanoB = true;
+      } else {
+        t.planoB = t.tamanho > MAX_ARQ ? 'Grande demais pro plano B (satirismo.org/arq aceita até 25 MB).'
+          : 'O plano B (satirismo.org/arq) só funciona logado no SATIRISMO.ORG.';
+      }
+    }
+    for (const velha of document.querySelectorAll(`.linha[data-transfer="${t.id}"]`)) velha.replaceWith(desenharLinha(item));
+    if (t.estado === 'falhou' && t.falhaDeRede && !t.avisouFalha) { t.avisouFalha = true; popupFalhaP2P(t); }
+  }
+
+  // A conexão direta não abriu: explica o que costuma ser e o que dá pra fazer.
+  async function popupFalhaP2P(t) {
+    const r = redes.get(t.rede);
+    const envio = t.papel === 'envia';
+    const dicas = el('ul', { class: 'dicas-p2p' },
+      el('li', {}, el('b', { text: 'Um dos dois troca de rede' }), ': rotear o 4G do celular, ou outro Wi-Fi. Quase sempre resolve. ',
+        'Celular e Wi-Fi de condomínio/empresa/faculdade costumam ser os mais fechados.'),
+      el('li', {}, el('b', { text: 'Firewall do Windows' }), ': se apareceu um aviso do Firewall e alguém clicou em Cancelar, libera o SatirIRC em ',
+        'Segurança do Windows → Firewall → Permitir um aplicativo pelo firewall.'),
+      el('li', {}, el('b', { text: 'VPN ou antivírus com "proteção de rede"' }), ': desliga um minutinho e tenta de novo.'),
+      envio && t.tamanho > MAX_ARQ ? el('li', {}, el('b', { text: 'Arquivo grande' }),
+        `: o servidor do Satirismo só guarda até 25 MB. Pra ${tamBonito(t.tamanho)}, sobe no Google Drive, WeTransfer ou similar e manda o link aqui.`) : null);
+    const botoes = [];
+    if (envio && t.podePlanoB) botoes.push({ texto: 'Mandar pelo servidor', valor: 'planoB', primario: true });
+    if (envio && t.arquivo) botoes.push({ texto: 'Tentar de novo', valor: 'denovo', primario: !botoes.length });
+    botoes.push({ texto: 'Fechar', valor: 'fechar', primario: !botoes.length });
+    const res = await modal({
+      titulo: 'A conexão direta não passou',
+      classe: 'falha-p2p',
+      corpo: el('div', {},
+        el('p', {}, envio ? `O ${t.nome} não chegou no ${t.nick}. ` : `O ${t.nome} do ${t.nick} não chegou. `,
+          'O SatirIRC liga os dois computadores direto, sem passar pelo servidor, e aqui alguma das pontas está atrás de um roteador, firewall ou 4G que não deixa.'),
+        el('p', { text: 'O que costuma resolver:' }), dicas,
+        envio ? null : el('p', { class: 'dica', text: `Quem tenta de novo é o ${t.nick}: troca de rede de um dos lados e pede pra ele mandar outra vez.` })),
+      botoes,
+      cancelar: 'fechar',
+    });
+    if (res.botao === 'planoB') planoB(t);
+    else if (res.botao === 'denovo' && r && t.arquivo && r.irc.registrado) P2P.oferecer(r.id, t.nick, t.arquivo);
+  }
+
+  function planoB(t) {
+    const r = redes.get(t.rede);
+    if (!r || !t.podePlanoB || !t.arquivo) return;
+    t.podePlanoB = false;
+    t.planoB = 'Plano B: mandando pelo satirismo.org/arq.';
+    const f = t.arquivo;
+    t.arquivo = null;
+    mostrarTransferencia(t);
+    enviarPeloServidor(buffer(r, t.nick, 'pv'), f);
+  }
+
+  function enviarDireto(b, f) {
+    if (!b.rede.irc.registrado) return info(b, 'Não está conectado.', 'erro');
+    if (!f.size) return info(b, `${f.name} está vazio.`, 'erro');
+    if (!P2P) return enviarPeloServidor(b, f);
+    P2P.oferecer(b.rede.id, b.nome, f);
+  }
+
+  async function enviarArquivo(b, f) {
+    if (b && b.tipo === 'pv' && P2P) return enviarDireto(b, f);
+    return enviarPeloServidor(b, f);
+  }
+
+  async function enviarPeloServidor(b, f) {
+    if (!b || b.tipo === 'status') return aviso('Abre um canal ou uma conversa pra mandar o arquivo.', 'erro');
+    const irc = b.rede.irc;
+    if (!b.rede.def.padrao) return info(b, 'Arquivo só dá pra mandar na rede do SATIRISMO.ORG (os links ficam em satirismo.org/arq).', 'erro');
+    if (!irc.registrado) return info(b, 'Não está conectado.', 'erro');
+    if (!irc.conta) return info(b, 'Pra mandar arquivo precisa estar logado numa conta. Comandos → Registrar meu apelido (ou Identificar no NickServ).', 'erro');
+    if (!P || !P.arquivos) return info(b, 'Mandar arquivo só funciona no app.', 'erro');
+    if (!f.size) return info(b, `${f.name} está vazio.`, 'erro');
+    if (f.size > MAX_ARQ) return info(b, `${f.name} tem ${tamBonito(f.size)}; o máximo é 25 MB. Manda um link do Drive, sei lá.`, 'erro');
+    info(b, `Enviando ${f.name} (${tamBonito(f.size)})...`);
+    let token;
+    try { token = await irc.pedirJwt(); } catch (e) { return info(b, 'O servidor não liberou o envio: ' + e.message, 'erro'); }
+    const r = await P.arquivos.enviar(f.name, new Uint8Array(await f.arrayBuffer()), token);
+    if (r.erro) return info(b, `Não deu pra mandar ${f.name}: ${r.erro}`, 'erro');
+    irc.mensagem(b.nome, `📎 ${r.nome} (${tamBonito(r.tamanho)}): ${r.url}`);
+  }
+  function escolherArquivo(b) {
+    if (!b || b.tipo === 'status') return aviso('Abre um canal ou uma conversa pra mandar o arquivo.', 'erro');
+    const inp = el('input', { type: 'file', multiple: true, hidden: true });
+    inp.addEventListener('change', async () => { const fs = [...inp.files]; inp.remove(); for (const f of fs) await enviarArquivo(b, f); });
+    document.body.append(inp);
+    inp.click();
+  }
+  let somDeLink = null;
+  async function ouvirLink(url) {
+    if (somDeLink) { somDeLink.pause(); URL.revokeObjectURL(somDeLink.src); somDeLink = null; }
+    const r = await P.arquivos.ouvir(url);
+    if (r.erro) return aviso(r.erro, 'erro');
+    somDeLink = new Audio(URL.createObjectURL(new Blob([r.bytes])));
+    somDeLink.volume = 0.9;
+    somDeLink.play().catch(() => aviso('Não consegui tocar esse formato.', 'erro'));
+  }
+  async function guardarLinkDeSom(url) {
+    const r = await P.arquivos.guardarSom(url);
+    if (r.erro) { aviso(r.erro, 'erro'); return false; }
+    await listarMeusSons();
+    aviso(`${r.nome} guardado. Agora você toca junto com /som ${SOM.nomeCurto(r.nome)}.`, 'ok', 6000);
+    return true;
+  }
+  // Link do meu som no satirismo.org/arq: sobe uma vez e reaproveita por 25 dias (o servidor guarda 30).
+  async function linkDoSom(b, arquivo) {
+    const irc = b.rede.irc;
+    if (!b.rede.def.padrao || !irc.conta || !P || !P.arquivos || !irc.caps.has('message-tags')) return null;
+    const guardado = (cfg.sonsNoServidor || {})[arquivo];
+    if (guardado && Date.now() - guardado.quando < 25 * 86400000) return guardado.url;
+    try {
+      const bytes = await P.sons.ler(arquivo);
+      if (!bytes) return null;
+      const r = await P.arquivos.enviar(arquivo, bytes, await irc.pedirJwt());
+      if (r.erro || !r.url) { console.warn('linkDoSom: ' + (r.erro || 'sem url')); return null; }
+      await salvarCfg({ sonsNoServidor: { ...(cfg.sonsNoServidor || {}), [arquivo]: { url: r.url, quando: Date.now() } } });
+      return r.url;
+    } catch (e) { console.warn('linkDoSom: ' + e.message); return null; }
+  }
+  // Alguém tocou um som que eu não tenho: oferece baixar (uma vez por som em cada sessão).
+  function oferecerSom(r, b, e, nome) {
+    r.sonsOferecidos ||= new Set();
+    if (r.sonsOferecidos.has(nome)) return;
+    r.sonsOferecidos.add(nome);
+    const url = e.url && LINK_SOM.test(e.url) && P && P.arquivos ? e.url : null;
+    linha(b, { tipo: 'oferta-som', nome, url, de: e.de, onde: e.canal || e.de, tempo: e.tempo });
+  }
+  function menuLinkDeSom(x, y, url) {
+    const nome = decodeURIComponent(url.split('/').pop());
+    abrirMenuFlutuante(x, y, [
+      ['▶ Ouvir aqui', () => ouvirLink(url)],
+      ['■ Parar', () => { if (somDeLink) somDeLink.pause(); }, { se: () => !!(somDeLink && !somDeLink.paused) }],
+      ['Guardar em Meus sons', () => guardarLinkDeSom(url)],
+      '-',
+      ['Abrir no navegador', () => P.abrirLink(url)],
+    ], nome);
+  }
+
+  // ---------------------------------------------------------------- comandos
+
+  function precisaConversa(b = bufferFoco()) {
+    if (!b || b.tipo === 'status') { aviso('Abre um canal ou uma conversa primeiro.', 'erro'); return null; }
+    if (!b.rede.irc.registrado) { aviso('Essa rede não está conectada.', 'erro'); return null; }
+    return b;
+  }
+
+  let ctxBuffer = null; // buffer de onde o comando veio
+  const alvoAtual = () => ctxBuffer || bufferFoco();
+  const redeAtual = () => (alvoAtual() ? alvoAtual().rede : redeFoco());
+  function conversaAtual() {
+    const b = alvoAtual();
+    if (!b || b.tipo === 'status') { info(b, 'Isso aqui é o Status, ninguém te ouve. Entra num canal ou abre uma conversa.', 'erro'); return null; }
+    return b;
+  }
+
+  const COMANDOS = {
+    join: (a) => { const r = redeAtual(); if (!a[0]) return info(alvoAtual(), 'Uso: /join #canal'); const c = a[0].startsWith('#') ? a[0] : '#' + a[0]; r.entrarAbrindo.add(minusculo(c)); r.irc.entrar(c, a[1]); },
+    part: (a, resto) => { const b = alvoAtual(); const canal = a[0] && a[0].startsWith('#') ? a[0] : b && b.nome; const motivo = a[0] && a[0].startsWith('#') ? a.slice(1).join(' ') : resto; if (!canal || !redeAtual().irc.ehCanal(canal)) return info(b, 'Você não está num canal.'); redeAtual().irc.sairCanal(canal, motivo || M.saida()); },
+    msg: (a) => { if (a.length < 2) return info(alvoAtual(), 'Uso: /msg apelido texto'); const r = redeAtual(); r.irc.mensagem(a[0], a.slice(1).join(' ')); if (!r.irc.ehCanal(a[0])) abrirPv(r, a[0]); },
+    query: (a) => { if (!a[0]) return info(alvoAtual(), 'Uso: /query apelido'); const r = redeAtual(); abrirPv(r, a[0]); if (a[1]) r.irc.mensagem(a[0], a.slice(1).join(' ')); },
+    notice: (a) => { if (a.length < 2) return info(alvoAtual(), 'Uso: /notice alvo texto'); redeAtual().irc.mensagem(a[0], a.slice(1).join(' '), 'notice'); },
+    me: (_a, resto) => { const b = conversaAtual(); if (b && resto) b.rede.irc.acao(b.nome, resto); },
+    nick: (a) => { const e = validarNick(a[0] || ''); if (e) return info(alvoAtual(), e, 'erro'); redeAtual().irc.trocarNick(a[0]); },
+    away: (_a, resto) => ficarAusente(resto ? { rotulo: 'Ausente', sufixo: 'fora', msg: resto } : M.MOTIVOS_AUSENCIA[M.MOTIVOS_AUSENCIA.length - 1]),
+    back: () => voltar(),
+    np: () => tocandoAgora(),
+    // /som nome [texto]: igual o /sound do mIRC. Quem tem o mesmo som ouve junto.
+    som: async (a) => {
+      const b = conversaAtual();
+      if (!b) return;
+      const nomes = [...SOM.CLIPES.map((c) => c.id), ...(await listarMeusSons()).map(SOM.nomeCurto)];
+      if (!a[0]) return info(b, 'Uso: /som nome [texto]. Sons: ' + nomes.join(', '));
+      const nome = SOM.nomeCurto(a[0]);
+      const chave = await chaveDoSom(nome);
+      if (!chave) return info(b, `Não tenho o som "${nome}". Tenho: ${nomes.join(', ')}. Pra pôr os seus: Opções → Sons.`);
+      const canalSom = b.tipo === 'canal' ? b.rede.irc.canal(b.nome) : null;
+      if (canalSom && (canalSom.modos || '').includes('C')) return info(b, `${b.nome} está sem som (+C). Um @ libera com /comsom.`, 'erro');
+      const arquivo = chave.startsWith('meu:') ? chave.slice(4).replace(/\s+/g, '_') : nome + '.mp3';
+      const texto = a.slice(1).join(' ');
+      // Som que só você tem: sobe pro satirismo.org/arq (uma vez a cada 25 dias) e o link vai
+      // numa tag, invisível; quem não tem o som recebe a oferta de baixar.
+      const url = chave.startsWith('meu:') ? await linkDoSom(b, chave.slice(4)) : null;
+      const tag = url && b.rede.irc.caps.has('message-tags') ? `@+satirismo.org/som=${url} ` : '';
+      b.rede.irc.enviar(`${tag}PRIVMSG ${b.nome} :\x01SOUND ${arquivo}${texto ? ' ' + texto : ''}\x01`);
+      linha(b, { tipo: 'acao', nick: b.rede.irc.nick, texto: `\x0314♪ ${nome}${texto ? ` \x0F${texto}` : ''}`, proprio: true });
+      SOM.tocar(chave, { maxMs: 12000 });
+    },
+    sound: (a, resto) => COMANDOS.som(a, resto),
+    semsom: () => { const b = conversaAtual(); if (!b) return; if (b.tipo !== 'canal') return info(b, 'Isso é pra canal. Em conversa privada, desliga nas Opções → Sons.'); b.rede.irc.enviar(`MODE ${b.nome} +C`); },
+    comsom: () => { const b = conversaAtual(); if (!b) return; if (b.tipo !== 'canal') return info(b, 'Isso é pra canal.'); b.rede.irc.enviar(`MODE ${b.nome} -C`); },
+    enviar: () => escolherArquivo(alvoAtual()),
+    direto: (a) => {
+      const r = redeAtual();
+      if (a[0]) { if (!r || !r.irc.registrado) return info(alvoAtual(), 'Não está conectado.', 'erro'); return escolherArquivo(buffer(r, a[0], 'pv')); }
+      const b = alvoAtual();
+      if (!b || b.tipo !== 'pv') return info(b, 'Uso: /direto apelido (ou dentro da conversa privada com a pessoa).');
+      escolherArquivo(b);
+    },
+    slap: async (a) => { const b = conversaAtual(); if (!b) return; const quem = a[0] || await escolherAlvo('Slap!', 'bater'); if (quem) b.rede.irc.acao(b.nome, M.slap(quem)); },
+    zoar: async (a) => { const b = conversaAtual(); if (!b) return; const quem = a[0] || await escolherAlvo('Zoar', 'botar fogo'); if (quem) b.rede.irc.mensagem(b.nome, M.zoar(quem)); },
+    arco: (_a, resto) => { const b = conversaAtual(); if (b && resto) b.rede.irc.mensagem(b.nome, M.arcoIris(resto)); },
+    dado: (a) => { const b = conversaAtual(); if (!b) return; const lados = Math.min(1000, Math.max(2, Number(a[0]) || 6)); b.rede.irc.acao(b.nome, `rolou um dado de ${lados} lados e tirou ${M.codigos.N}${M.dado(lados)}${M.codigos.N}`); },
+    moeda: () => { const b = conversaAtual(); if (b) b.rede.irc.acao(b.nome, `jogou uma moeda pro alto: deu ${M.codigos.N}${M.moeda()}${M.codigos.N}`); },
+    '8ball': (_a, resto) => { const b = conversaAtual(); if (!b) return; if (!resto) return info(b, 'Uso: /8ball sua pergunta'); b.rede.irc.mensagem(b.nome, `🎱 "${resto}" → ${M.bola8()}`); },
+    fala: (a) => {
+      const b = conversaAtual();
+      if (!b) return;
+      const q = minusculo(a.join(' '));
+      const t = personagens();
+      const p = q ? PERS.achar(q) : t[Math.floor(Math.random() * t.length)];
+      if (!p) return info(b, 'Personagem não achado. Tenta: ' + t.map((x) => x.id.startsWith('meu:') ? x.nome : x.id).join(', '));
+      for (const l of PERS.falar(p)) b.rede.irc.mensagem(b.nome, l);
+    },
+    whois: (a) => { if (!a[0]) return info(alvoAtual(), 'Uso: /whois apelido'); redeAtual().irc.whois(a[0]); },
+    topic: (_a, resto) => { const b = conversaAtual(); if (b) b.rede.irc.topico(b.nome, resto || null); },
+    kick: (a) => { const b = conversaAtual(); if (!b || !a[0]) return info(b, 'Uso: /kick apelido motivo'); b.rede.irc.enviar(`KICK ${b.nome} ${a[0]} :${a.slice(1).join(' ') || 'chutado pelo SatirIRC. Vai com Deus.'}`); },
+    ban: (a) => { const b = conversaAtual(); if (b && a[0]) b.rede.irc.enviar(`MODE ${b.nome} +b ${a[0].includes('!') ? a[0] : a[0] + '!*@*'}`); },
+    op: (a) => { const b = conversaAtual(); if (b && a[0]) b.rede.irc.enviar(`MODE ${b.nome} +o ${a[0]}`); },
+    deop: (a) => { const b = conversaAtual(); if (b && a[0]) b.rede.irc.enviar(`MODE ${b.nome} -o ${a[0]}`); },
+    voice: (a) => { const b = conversaAtual(); if (b && a[0]) b.rede.irc.enviar(`MODE ${b.nome} +v ${a[0]}`); },
+    mode: (a) => { if (a.length) redeAtual().irc.enviar('MODE ' + a.join(' ')); },
+    invite: (a) => { const b = alvoAtual(); const canal = a[1] || (b && b.nome); if (a[0] && canal) redeAtual().irc.enviar(`INVITE ${a[0]} ${canal}`); },
+    ns: (_a, resto) => redeAtual().irc.enviar(`PRIVMSG NickServ :${resto}`),
+    cs: (_a, resto) => redeAtual().irc.enviar(`PRIVMSG ChanServ :${resto}`),
+    registrar: () => { const r = redeAtual(); if (r.irc.conta) info(alvoAtual(), `Você já está logado na conta ${r.irc.conta}.`); else popupRegistro(r, true); },
+    canais: () => abrirExplorador(redeAtual()),
+    list: () => abrirExplorador(redeAtual()),
+    server: async (a) => {
+      if (!a[0]) return dialogoServidores();
+      const [host, porta] = a[0].split(':');
+      const conhecida = todasAsRedes().find((d) => minusculo(d.host) === minusculo(host) || minusculo(d.nome) === minusculo(host) || d.id === minusculo(host));
+      if (conhecida) { const r = await conectarRede(conhecida.id, { manual: true }); if (r) abrir(statusDe(r).chave); return; }
+      const nova = { id: 'r' + Date.now().toString(36), extra: true, nome: host, host, porta: Number(porta) || 6697, tls: (Number(porta) || 6697) !== 6667, canais: [] };
+      await salvarCfg({ redesExtras: [...(cfg.redesExtras || []), nova] });
+      const r = await conectarRede(nova.id, { manual: true });
+      if (r) abrir(statusDe(r).chave);
+    },
+    clear: () => { const b = alvoAtual(); if (!b) return; b.linhas = []; const j = janelas.get(b.chave); if (j) j.mensagens.replaceChildren(); },
+    quote: (_a, resto) => { if (resto) redeAtual().irc.enviar(resto); },
+    raw: (_a, resto) => { if (resto) redeAtual().irc.enviar(resto); },
+    quit: (_a, resto) => { for (const r of redes.values()) if (r.irc.conectado) r.irc.sair(resto || M.saida()); },
+    reconectar: () => reconectar(redeAtual()),
+    ajuda: () => popupAjuda(),
+    help: () => popupAjuda(),
+    macros: () => dialogoMacros(),
+    personagens: () => dialogoPersonagens(),
+    organizar: (a) => organizar(a[0] || 'principal'),
+    cascata: () => organizar('cascata'),
+    grade: () => organizar('grade'),
+  };
+  Object.assign(COMANDOS, { j: COMANDOS.join, leave: COMANDOS.part, q: COMANDOS.query, ausente: COMANDOS.away, voltei: COMANDOS.back, k: COMANDOS.kick, arquivo: COMANDOS.enviar, upload: COMANDOS.enviar, dcc: COMANDOS.direto });
+
+  function processar(texto, b) {
+    if (!texto.trim()) return;
+    ctxBuffer = b || bufferFoco();
+    try {
+      if (texto.startsWith('/') && !texto.startsWith('//')) {
+        const [cmd, ...args] = texto.slice(1).split(' ');
+        const resto = texto.slice(cmd.length + 2).trim();
+        const fn = COMANDOS[minusculo(cmd)];
+        if (fn) { fn(args.filter(Boolean), resto); return; }
+        const asc = (cfg.asciiProprios || []).find((x) => x.comando && x.comando === minusculo(cmd));
+        if (asc) { mandarAscii(asc); return; }
+        const r = redeAtual();
+        if (!r || !r.irc.registrado) { info(ctxBuffer, 'Não está conectado.', 'erro'); return; }
+        r.irc.enviar(cmd.toUpperCase() + (resto ? ' ' + resto : ''));
+        return;
+      }
+      const alvo = conversaAtual();
+      if (!alvo) return;
+      if (!alvo.rede.irc.registrado) { info(alvo, 'Não está conectado. Espera reconectar.', 'erro'); return; }
+      alvo.rede.irc.mensagem(alvo.nome, texto.startsWith('//') ? texto.slice(1) : texto);
+    } finally {
+      ctxBuffer = null;
+    }
+  }
+
+  // ---------------------------------------------------------------- teclado das caixas de texto
+
+  const historico = [];
+  function enviarEntrada(p) {
+    const texto = p.entrada.value;
+    p.entrada.value = '';
+    p.posHist = -1;
+    if (texto.trim()) { historico.unshift(texto); historico.length = Math.min(historico.length, 100); }
+    const b = buffers.get(p.chave);
+    if (!b) return;
+    processar(texto, b);
+  }
+
+  function ligarTeclado(entrada, p) {
+    let completar = null;
+    entrada.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' && historico.length) {
+        e.preventDefault();
+        p.posHist = Math.min((p.posHist ?? -1) + 1, historico.length - 1);
+        entrada.value = historico[p.posHist];
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        p.posHist = Math.max((p.posHist ?? -1) - 1, -1);
+        entrada.value = p.posHist < 0 ? '' : historico[p.posHist];
+      } else if (e.key === 'Tab' && !e.ctrlKey) {
+        e.preventDefault();
+        const b = buffers.get(p.chave);
+        if (!b || b.tipo !== 'canal') return;
+        if (!completar) {
+          const pos = entrada.selectionStart;
+          const antes = entrada.value.slice(0, pos);
+          const m = /(\S*)$/.exec(antes);
+          const parcial = minusculo(m[1]);
+          const opcoes = nicksOrdenados(b.rede, b.nome).map((n) => n.nick).filter((n) => minusculo(n).startsWith(parcial) && !b.rede.irc.souEu(n));
+          if (!opcoes.length) return;
+          completar = { inicio: pos - m[1].length, fim: pos, opcoes, i: -1, comeco: antes.length === m[1].length };
+        }
+        completar.i = (completar.i + 1) % completar.opcoes.length;
+        const nick = completar.opcoes[completar.i] + (completar.comeco ? ': ' : ' ');
+        entrada.value = entrada.value.slice(0, completar.inicio) + nick + entrada.value.slice(completar.fim);
+        completar.fim = completar.inicio + nick.length;
+        entrada.setSelectionRange(completar.fim, completar.fim);
+      } else if (e.key === 'k' && e.ctrlKey) { e.preventDefault(); inserir(entrada, '\x03'); }
+      else if (e.key === 'b' && e.ctrlKey) { e.preventDefault(); inserir(entrada, '\x02'); }
+      else completar = null;
+    });
+  }
+  function inserir(entrada, txt) {
+    const p = entrada.selectionStart;
+    entrada.value = entrada.value.slice(0, p) + txt + entrada.value.slice(entrada.selectionEnd);
+    entrada.setSelectionRange(p + txt.length, p + txt.length);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (modalAberto) return;
+    if (e.key === 'Tab' && e.ctrlKey) { e.preventDefault(); proximaJanela(e.shiftKey ? -1 : 1); return; }
+    if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(e.key)) { const b = [...buffers.values()][Number(e.key) - 1]; if (b) { e.preventDefault(); abrir(b.chave); } return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) { e.preventDefault(); tamanhoLetra(1); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); tamanhoLetra(-1); return; }
+    if (e.key === 'F1') { e.preventDefault(); popupAjuda(); return; }
+    if (e.altKey && minusculo(e.key) === 'o') { e.preventDefault(); dialogoOpcoes(); return; }
+    if (e.altKey && minusculo(e.key) === 'm') { e.preventDefault(); dialogoMacros(); return; }
+    if (e.altKey && minusculo(e.key) === 'p') { e.preventDefault(); dialogoPersonagens(); return; }
+    if (/^F([2-9]|1[0-2])$/.test(e.key)) {
+      const m = (cfg.macros || []).find((x) => x.tecla === e.key);
+      if (m) { e.preventDefault(); rodarMacro(m); }
+    }
+    if (e.key === 'Escape') fecharMenus();
+  });
+
+  // ---------------------------------------------------------------- cliques gerais
+
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('a.link');
+    if (link) {
+      e.preventDefault();
+      if (P && P.arquivos && LINK_SOM.test(link.dataset.url)) { e.stopPropagation(); menuLinkDeSom(e.clientX, e.clientY, link.dataset.url); return; }
+      if (P) P.abrirLink(link.dataset.url); else window.open(link.dataset.url, '_blank', 'noopener');
+      return;
+    }
+    if (!e.target.closest('#menu-flutuante') && !e.target.closest('.menu-topo') && !e.target.closest('#bt-macros') && !e.target.closest('#bt-organizar')) fecharMenus();
+  });
+
+  document.addEventListener('dblclick', (e) => {
+    const n = e.target.closest('.painel [data-nick]');
+    if (!n) return;
+    const b = buffers.get(n.closest('.painel').dataset.chave);
+    if (b && !b.rede.irc.souEu(n.dataset.nick)) abrirPv(b.rede, n.dataset.nick);
+  });
+
+  document.addEventListener('contextmenu', (e) => {
+    const n = e.target.closest('.painel [data-nick]');
+    if (!n) return;
+    e.preventDefault();
+    focar(n.closest('.painel').dataset.chave, false);
+    menuDoNick(e, n.dataset.nick);
+  });
+
+  // Fechando o app: despedida do Satirismo em todas as redes, e só então a janela fecha.
+  if (P && P.aoIrFechar) P.aoIrFechar(() => {
+    for (const r of redes.values()) if (r.irc.conectado) { clearTimeout(r.timer); r.saindoDeVez = true; r.irc.enviar('QUIT :' + M.saida()); }
+    P.podeFechar();
+  });
+  // Sair de verdade (não vai pra bandeja): menu Arquivo → Sair e o "NÃO" dos 18.
+  function sairDeVez() {
+    if (P && P.sair) P.sair(); else window.close();
+  }
+  window.addEventListener('beforeunload', () => { for (const r of redes.values()) if (r.irc.conectado && !r.saindoDeVez) r.irc.sair(M.saida()); });
+
+  // ---------------------------------------------------------------- primeira vez
+
+  async function assistente() {
+    const r = await modal({
+      titulo: 'Bem-vinde ao SatirIRC',
+      classe: 'boas-vindas',
+      cancelar: null,
+      corpo: el('div', { class: 'com-icone' },
+        el('img', { src: 'logo.png', class: 'logo-sobre', alt: '' }),
+        el('div', {},
+          el('p', {}, 'Isso aqui é um ', el('b', { text: 'chat raiz, de verdade' }), '. Aqui o influencer afoga e a mãe não sabe nadar. Não tem algoritmo pra te alienar, nem curtida pra te dopaminar. Só escolhe um apelido e passa a bola, Romário.'),
+          campoTexto('nick', 'Seu apelido:', '', { maxlength: '32', placeholder: 'ex.: FulanoDaSilva', autofocus: true }),
+          el('p', { class: 'dica', text: 'Dá pra trocar depois. Não use seu nome de verdade se você tem um chefe, ou uma família.' }),
+          el('fieldset', {}, el('legend', { text: 'Visual' }),
+            el('label', { class: 'check' }, el('input', { type: 'radio', name: 'modo', value: 'claro', checked: true, onchange: () => aplicarModo('claro') }), ' Claro: Windows 95'),
+            el('label', { class: 'check' }, el('input', { type: 'radio', name: 'modo', value: 'escuro', onchange: () => aplicarModo('escuro') }), ' Escuro: terminal DOS')),
+          check('modem', 'Tocar o barulho do modem ao conectar (recomendado pela nostalgia)', true))),
+      botoes: [{ texto: 'Conectar', valor: 'ok', primario: true }],
+      validar: async (_b, c, erro) => { const e = validarNick(c.nick.trim()); erro(e); return !e; },
+    });
+    await salvarCfg({ nick: r.campos.nick.trim(), modo: r.campos.modo || 'claro', modem: r.campos.modem, primeiraVez: true, layout: '1' });
+    aplicarModo(cfg.modo);
+  }
+
+  // ---------------------------------------------------------------- aviso de 18+
+  // Aparece até a pessoa confirmar que tem 18; depois só pelo menu Ajuda.
+  const TEXTO_AVISO = [
+    'O SatirIRC é um cliente de IRC recheado de piada de cunho maduro e intelectual (às vezes só maduro): humor ácido, palavrão, sátira de política, de religião, da internet e de qualquer um que estiver de bobeira, inclusive você.',
+    'Os personagens do Satirismo não têm filtro. E as pessoas nos canais são gente de verdade, escrevendo o que der na telha: o app não modera o que os outros escrevem.',
+  ];
+  // O "não se responsabiliza": aparece no aviso de 18+ e no Sobre.
+  const responsabilidade = () => [
+    el('p', { text: 'O satirismo.org não se responsabiliza por nada disso. Tudo isso, e tudo que todos os personagens dizem, é apenas uma ressuscitação artística em forma de instalação digital: uma homenagem completamente regida por inteligência artificial e robôs futuristas do passado.' }),
+    el('p', { text: 'O que deixa ainda mais clara a total falta de responsabilidade de qualquer humano que tenha, por um acaso, caído dentro desse loop. Como todo e qualquer usuário que tenha aberto este aplicativo em qualquer momento da vida.' }),
+    el('p', {}, el('b', { text: 'PRONTO: agora quem se responsabiliza é você, não o satirismo.org.' })),
+    el('p', { text: 'Mas se você é o satirismo.org e eu sou o satirismo.org, quem ficou em casa cuidando do fogão aceso?' }),
+  ];
+  const corpoDoAviso = (...mais) => el('div', { class: 'com-icone' },
+    el('img', { src: 'logo.png', class: 'logo-sobre', alt: '' }),
+    el('div', {}, ...TEXTO_AVISO.map((p) => el('p', { text: p })), ...responsabilidade(),
+      el('p', {}, el('b', { text: 'Só pra maiores de 18 anos. Aperte em Concordar.' })), ...mais));
+
+  async function avisoDeIdade() {
+    const r = await modal({
+      titulo: 'Aviso: só pra maiores de 18',
+      classe: 'boas-vindas aviso-idade',
+      cancelar: null,
+      corpo: corpoDoAviso(check('maior18', 'Confirmo que tenho 18 anos ou mais', false)),
+      botoes: [{ texto: 'Concordar', valor: 'sim', primario: true }, { texto: 'NÃO, tenho menos de 18', valor: 'nao' }],
+      validar: async (botao, c, erro) => {
+        if (botao === 'sim' && !c.maior18) { erro('Marca a caixinha confirmando que tem 18 anos antes de concordar. Ou aperta o NÃO, se for o caso.'); return false; }
+        return true;
+      },
+    });
+    if (r.botao === 'sim') return salvarCfg({ maior18: new Date().toISOString() });
+    await modal({
+      titulo: 'Volta pro berço',
+      classe: 'boas-vindas aviso-idade',
+      cancelar: null,
+      corpo: el('div', { class: 'xingamento' },
+        el('p', { class: 'grito', text: 'CRIANÇA. FEDELHO. MULEKE. PIVETE.' }),
+        el('p', { text: 'Vai lá no site da Playmobil brincar de dinossauro e de Power Ranger, que aqui é coisa de gente madura, velha, esquisita e roqueirinha.' }),
+        el('p', { text: 'Gente que esperava 40 minutos pra baixar um MP3 de 3 MB, rezando pra ninguém tirar o telefone do gancho. Você nem sabe o que é gancho.' }),
+        el('p', { class: 'dica', text: 'Volta quando fizer 18. A gente vai estar aqui, mais velho e mais esquisito ainda.' })),
+      botoes: [{ texto: 'Tá bom, vou brincar de dinossauro', valor: 'tchau', primario: true }],
+    });
+    if (P) P.abrirLink('https://www.playmobil.com/');
+    sairDeVez();
+    return new Promise(() => {});   // não segue: a janela está fechando
+  }
+
+  // ---------------------------------------------------------------- feedback
+  // Botão Feedback: o que deu errado ou o que a pessoa queria, com o print da tela (tirado antes
+  // desta janela abrir) e até 3 arquivos. Vai pro satirismo.org/feedback/, que só o Zaro vê.
+  const MAX_ANEXOS_FB = 3;
+  let mandandoFeedback = false;
+  async function abrirFeedback() {
+    if (!P || !P.feedback || mandandoFeedback) return;
+    mandandoFeedback = true;
+    try {
+      const png = await P.feedback.print().catch(() => null);
+      const urlPrint = png ? URL.createObjectURL(new Blob([png], { type: 'image/png' })) : null;
+      const extras = [];   // { nome, bytes }
+      const listaExtras = el('ul', { class: 'anexos-fb' });
+      const desenharExtras = () => listaExtras.replaceChildren(...extras.map((a, i) => el('li', {},
+        `📎 ${a.nome} (${tamBonito(a.bytes.length)}) `,
+        el('button', { type: 'button', class: 'bt-apagar-motivo', text: '✕', title: 'Tirar', onclick: () => { extras.splice(i, 1); desenharExtras(); } }))));
+      const usarPrint = el('input', { type: 'checkbox', name: 'print', checked: !!png });
+      const arquivo = el('input', { type: 'file', multiple: true, accept: 'image/png,image/jpeg,image/gif,image/webp,.txt,.log', hidden: true });
+      arquivo.addEventListener('change', async () => {
+        for (const f of [...arquivo.files]) {
+          if (extras.length + (usarPrint.checked ? 1 : 0) >= MAX_ANEXOS_FB) { aviso(`No máximo ${MAX_ANEXOS_FB} arquivos (o print conta).`, 'erro'); break; }
+          if (f.size > 5 * 1024 * 1024) { aviso(`${f.name} passa de 5 MB.`, 'erro'); continue; }
+          extras.push({ nome: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+        }
+        arquivo.value = '';
+        desenharExtras();
+      });
+      const r = redes.get('satirismo');
+      const nick = (r && r.irc.registrado && r.irc.nick) || cfg.nick || 'anônimo';
+      const conta = r && r.irc.registrado && r.irc.conta;
+      const tipo = (v, rot, marcado) => el('label', { class: 'check' }, el('input', { type: 'radio', name: 'tipo', value: v, checked: marcado }), ' ' + rot);
+      const res = await modal({
+        titulo: 'Mandar feedback pro Zaro',
+        classe: 'feedback',
+        corpo: el('div', {},
+          el('div', { class: 'linha-som tipos-fb' }, tipo('bug', '🐛 Deu pau', true), tipo('ideia', '💡 Ideia / pedido', false), tipo('outro', '💬 Outro', false)),
+          el('label', { class: 'campo' }, el('span', { text: 'O que aconteceu (ou o que você queria):' }),
+            el('textarea', { name: 'texto', rows: '6', maxlength: '4000', autofocus: true, placeholder: 'Ex.: cliquei em Opções → Sons e a janela ficou cortada.\nOu: queria um botão pra mandar figurinha do Satirzinho.' })),
+          png ? el('div', { class: 'print-fb' },
+            el('label', { class: 'check' }, usarPrint, ' Mandar este print da tela'),
+            el('img', { src: urlPrint, alt: 'print da tela', title: 'Clique pra ver maior', onclick: (e) => e.target.classList.toggle('grande') }),
+            el('p', { class: 'dica', text: 'O print mostra o que está na tela agora. Aparece conversa privada de alguém? Desmarca, ou fecha a conversa e abre o Feedback de novo.' })) : null,
+          el('div', { class: 'linha-som' }, el('button', { type: 'button', class: 'bt95', text: 'Anexar arquivos...', onclick: () => arquivo.click() }), arquivo,
+            el('span', { class: 'dica', text: 'imagem ou .txt/.log, até 5 MB cada' })),
+          listaExtras,
+          el('p', { class: 'dica', text: `Vai como ${nick}${conta ? ` (conta ${conta}, verificada)` : ' (sem conta logada no SATIRISMO.ORG)'}. Só o Zaro lê. Junto vai a versão do SatirIRC (${VERSAO_APP}) e o sistema.` })),
+        botoes: [{ texto: 'Mandar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+        validar: async (_b, c, erro) => {
+          if (c.texto.trim().length < 3) { erro('Escreve alguma coisa (umas palavras já ajudam).'); return false; }
+          const anexos = [...(usarPrint.checked && png ? [{ nome: 'print-satirirc.png', bytes: png }] : []), ...extras].slice(0, MAX_ANEXOS_FB);
+          let token = '';
+          if (conta) token = await r.irc.pedirJwt().catch(() => '');
+          const x = await P.feedback.enviar({ nick, tipo: c.tipo, texto: c.texto.trim(), token, anexos });
+          if (x.erro) { erro('Não foi: ' + x.erro + '.'); return false; }
+          aviso(`Valeu! O feedback #${x.id} chegou. O Zaro lê tudo (mesmo os xingamentos).`, 'ok', 6000);
+          return true;
+        },
+      });
+      if (urlPrint) URL.revokeObjectURL(urlPrint);
+      return res;
+    } finally {
+      mandandoFeedback = false;
+    }
+  }
+
+  // ---------------------------------------------------------------- versão nova
+  // O main.js olha o satirismo.org 15 s depois de abrir e a cada 6 h. Aqui a pessoa escolhe:
+  // atualizar agora, depois (pergunta de novo na próxima vez que abrir) ou pular essa versão.
+
+  let perguntandoAtualizacao = false;
+  function procurarAtualizacao() {
+    if (!P || !P.atualizacao) return;
+    aviso('Perguntando pro satirismo.org se saiu coisa nova...');
+    P.atualizacao.procurar();
+  }
+
+  async function oferecerAtualizacao(r) {
+    if (perguntandoAtualizacao) return;
+    if (!r.manual && cfg.pularVersao === r.versao) return;
+    perguntandoAtualizacao = true;
+    const andamento = el('p', { class: 'dica', hidden: true });
+    const tirarOuvinte = P.atualizacao.aoAndar(({ feito, total }) => {
+      andamento.hidden = false;
+      const mb = (n) => (n / 1048576).toFixed(1);
+      andamento.textContent = total ? `Baixando: ${mb(feito)} de ${mb(total)} MB (${Math.floor(feito * 100 / total)}%)` : `Baixando: ${mb(feito)} MB`;
+    });
+    try {
+      const res = await modal({
+        titulo: 'Saiu versão nova do SatirIRC!',
+        classe: 'atualizacao',
+        corpo: el('div', {},
+          el('p', {}, 'Você está na ', el('b', { text: r.atual }), '. Já saiu a ', el('b', { text: r.versao }), r.mb ? ` (${r.mb} MB).` : '.'),
+          r.novidades ? el('div', {}, el('p', { text: 'O que mudou:' }), el('pre', { class: 'novidades afundado', text: r.novidades })) : null,
+          el('p', { class: 'dica', text: r.tipo === 'portatil'
+            ? 'O portátil baixa a versão nova, fecha, troca o .exe e abre de novo sozinho.'
+            : r.tipo === 'win' ? 'Baixa, fecha, instala e abre de novo sozinho. Suas conversas, senhas e configurações ficam.'
+              : 'Baixa, fecha, troca o SatirIRC.app e abre de novo sozinho.' }),
+          andamento),
+        botoes: [{ texto: 'Atualizar agora', valor: 'atualizar', primario: true }, { texto: 'Depois', valor: 'depois' }, { texto: 'Pular esta versão', valor: 'pular' }],
+        cancelar: 'depois',
+        validar: async (botao, _c, erro) => {
+          if (botao !== 'atualizar') return true;
+          erro('');
+          andamento.hidden = false;
+          andamento.textContent = 'Começando...';
+          const x = await P.atualizacao.baixarEInstalar({ versao: r.versao });
+          if (x.erro) { andamento.hidden = true; erro('Não deu: ' + x.erro + '. Dá pra baixar na mão em ' + (x.site || 'satirismo.org') + '.'); return false; }
+          if (x.seco) { andamento.textContent = 'Baixado e conferido (teste: não instalei).'; return false; }
+          andamento.textContent = 'Conferido! Fechando pra trocar. Volto já.';
+          return new Promise(() => {});   // o app fecha sozinho
+        },
+      });
+      if (res.botao === 'pular') {
+        await salvarCfg({ pularVersao: r.versao });
+        aviso(`Beleza, a ${r.versao} fica pra lá. Quando sair a próxima eu aviso. (Ajuda → Procurar versão nova, se mudar de ideia.)`);
+      }
+    } finally {
+      tirarOuvinte();
+      perguntandoAtualizacao = false;
+    }
+  }
+
+  if (P && P.atualizacao) {
+    P.atualizacao.aoTer(oferecerAtualizacao);
+    P.atualizacao.aoNada(({ atual, motivo }) => aviso(motivo ? `Versão ${atual} (${motivo}): não se atualiza sozinho.` : `Você já está na última versão (${atual}).`));
+    P.atualizacao.aoErro(({ erro }) => aviso('Não consegui perguntar pro satirismo.org: ' + erro, 'erro', 7000));
+  }
+
+  function mostrarAvisoDeIdade() {
+    const quando = cfg.maior18 ? new Date(cfg.maior18) : null;
+    modal({
+      titulo: 'Aviso: só pra maiores de 18',
+      classe: 'boas-vindas aviso-idade',
+      corpo: corpoDoAviso(quando && !isNaN(quando) ? el('p', { class: 'dica', text: `Você confirmou que tem 18 anos ou mais em ${quando.toLocaleDateString('pt-BR')}.` }) : ''),
+      botoes: [{ texto: 'Concordar', valor: 'ok', primario: true }],
+      cancelar: 'ok',
+    });
+  }
+
+  // ---------------------------------------------------------------- partida
+
+  function migrarConfig() {
+    const m = {};
+    if (Array.isArray(cfg.canais)) m.canais = { satirismo: cfg.canais };
+    if (cfg.tema && !cfg.modo) m.modo = 'claro';
+    if (!cfg.macros) m.macros = MACROS_INICIAIS;
+    // O "Bom dia, grupo" de fábrica virou rodízio; só troca se a pessoa não mexeu nele.
+    else if (cfg.macros.some((x) => x.id === 'm1' && !x.modo && x.texto === 'Bom dia, {canal}! Já tomou seu café com ódio hoje?')) {
+      m.macros = cfg.macros.map((x) => (x.id === 'm1' && !x.modo ? { ...x, modo: 'rodizio', texto: MACROS_INICIAIS[0].texto } : x));
+    }
+    if (!cfg.autoConectar) m.autoConectar = ['satirismo'];
+    if (Object.keys(m).length) return salvarCfg(m);
+  }
+
+  async function iniciar() {
+    cfg = await armazenamento.ler();
+    await primeiroFuso; // antes da primeira linha com [hora]
+    await migrarConfig();
+    aplicarModo(cfg.modo || 'claro');
+    aplicarAparencia();
+    if (cfg.fundoJanelas === 'meu') await carregarFundoMeu();
+    aplicarFundo();
+    aplicarPartes();
+    if (cfg.tamLetra) document.documentElement.style.setProperty('--tam', cfg.tamLetra + 'px');
+    montarMenus();
+    montarFerramentas();
+    const ar = $('#area');
+    // Arquivo solto em qualquer lugar não pode virar navegação (o Electron abriria o arquivo).
+    document.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+    document.addEventListener('drop', (e) => {
+      if (!e.dataTransfer.files.length) return;
+      e.preventDefault();
+      const painel = e.target.closest && e.target.closest('.painel');
+      const b = (painel && buffers.get(painel.dataset.chave)) || bufferFoco();
+      (async () => { for (const f of [...e.dataTransfer.files]) await enviarArquivo(b, f); })();
+    });
+    ar.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-satirirc')) e.preventDefault(); });
+    ar.addEventListener('drop', (e) => {
+      const k = e.dataTransfer.getData('text/x-satirirc');
+      if (!k || !buffers.has(k)) return;
+      e.preventDefault();
+      const novo = !janelas.has(k);
+      abrir(k);
+      // Solta numa posição livre: a janela nasce onde o mouse soltou.
+      if (novo && !arrumaSozinho()) {
+        const r = area().getBoundingClientRect();
+        const j = janelas.get(k);
+        j.x = Math.min(Math.max((e.clientX - r.left) / r.width - 0.05, 0), 1 - j.w);
+        j.y = Math.min(Math.max((e.clientY - r.top) / r.height - 0.02, 0), 1 - j.h);
+        posicionar(j);
+        salvarJanelas();
+      }
+    });
+    new ResizeObserver(() => { for (const j of janelas.values()) posicionar(j); }).observe(area());
+    $('#st-hora').textContent = hora(new Date());
+    // Cria as redes que conectam sozinhas (o Satirismo sempre primeiro).
+    const auto = [...new Set(['satirismo', ...(cfg.autoConectar || [])])].filter((id) => id === 'satirismo' || (cfg.autoConectar || []).includes(id));
+    for (const id of auto) { const d = defRede(id); if (d) criarRede(d); }
+    // Janelas como estavam da última vez.
+    if (!cfg.arranjo) cfg.arranjo = 'principal';
+    for (const s of cfg.janelas || []) {
+      if (!s || !redes.has(s.rede)) continue;
+      const r = redes.get(s.rede);
+      const b = buffer(r, s.tipo === 'status' ? r.def.nome : s.nome, s.tipo);
+      if (!janelas.has(b.chave)) criarJanela(b.chave, { x: s.x, y: s.y, w: s.w, h: s.h, estado: s.estado || 'normal' });
+    }
+    const st0 = statusDe(redes.get('satirismo'));
+    if (!janelas.size) abrir(st0.chave);
+    const f = cfg.foco && redes.has(cfg.foco.rede) && acharBuffer(redes.get(cfg.foco.rede), cfg.foco.tipo === 'status' ? '*status*' : cfg.foco.nome);
+    if (f && janelas.has(f.chave)) focar(f.chave); else focarOutra();
+    linha(statusDe(redes.get('satirismo')), { tipo: 'eu', texto: `SatirIRC ${VERSAO_APP}: o cliente de IRC oficial do Satirismo. F1 mostra os comandos.` });
+    if (!cfg.maior18) await avisoDeIdade();
+    if (!cfg.nick) await assistente();
+    if (!cfg.macros) await salvarCfg({ macros: MACROS_INICIAIS });
+    for (const id of auto) conectarRede(id);
+  }
+
+  // Pros testes automáticos.
+  window.__satirirc = {
+    dialogoNerd, importarHalloy, servidoresDoHalloy, lerToml, avancadoDe,
+    redes, buffers, janelas, cfg: () => cfg, processar, abrir, organizar, minimizar, maximizar, fecharJanela, focar, abrirExplorador,
+    minimizarTodas, restaurarTodas, abrirTodas,
+    ficarAusente, voltar, ausencia, M, PERS, dialogoMacros, dialogoPersonagens, dialogoOpcoes, dialogoServidores, centralDoCanal,
+    alternarModo, rodarMacro, statusDe, acharBuffer, bufferFoco, conectarRede,
+    popupAscii, deveBipar, personagens, SOM, P2P, enviarArquivo, buffer, mostrarAvisoDeIdade, procurarAtualizacao, abrirFeedback, popupFalhaP2P, popupAusente,
+  };
+
+  iniciar();
+})();

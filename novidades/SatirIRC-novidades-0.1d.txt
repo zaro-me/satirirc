@@ -1,0 +1,5 @@
+- Botão 📣 Feedback (do lado do Escuro): deu pau ou quer alguma coisa nova? Escreve, vai junto o print da tela e até 3 arquivos, direto pro Zaro.
+- Fundo das conversas, igual o mIRC: Satirzinho em textura (clarinho ou escurão) ou uma imagem sua. Fundo escuro deixa as letras claras sozinho. Opções → Aparência.
+- Ausente do seu jeito: invente o apelido (Fulano|malhando) e a desculpa, e guarde na sua lista.
+- Quando o envio direto (P2P) não passa, uma janela explica o que fazer (trocar de rede, firewall, VPN) e deixa tentar de novo.
+- Opções → Sons não fica mais cortada no tema DOS.
