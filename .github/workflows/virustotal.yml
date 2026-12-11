@@ -1,0 +1,28 @@
+# Passa no VirusTotal os instaladores de uma versão que já está em Releases
+# (as novas já passam sozinhas no fim do "Lançar versão").
+name: VirusTotal
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Versão (ex.: v0.1f)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  virustotal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar a versão e mandar pro VirusTotal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir vt
+          gh release download "$TAG" --dir vt --pattern 'SatirIRC-*'
+          python3 build/virustotal.py "$TAG" vt

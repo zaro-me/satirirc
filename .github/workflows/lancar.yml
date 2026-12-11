@@ -84,3 +84,10 @@ jobs:
             for f in $ARQS; do echo "| $f | \`$(sha256sum "$f" | cut -d' ' -f1)\` |"; done
           } > ../notas.md
           gh release create "$GITHUB_REF_NAME" $ARQS "SatirIRC-novidades-$V.txt" --title "SatirIRC $V" --notes-file ../notas.md
+
+      - name: VirusTotal (resultado vai pra página da versão)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: python build/virustotal.py "$GITHUB_REF_NAME" dist

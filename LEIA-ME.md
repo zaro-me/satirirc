@@ -134,7 +134,7 @@ O código mora em [github.com/zaro-me/satirirc](https://github.com/zaro-me/satir
 2. Escreve o que mudou em `novidades/SatirIRC-novidades-0.1g.txt` (uma linha por novidade; aparece na janela "Saiu versão nova" e na página da versão).
 3. Commit, `git tag v0.1g` e `git push origin main v0.1g`. Em uns 10 minutos o GitHub gera Windows (instalador + portátil) e Mac (Apple Silicon + Intel) e publica em Releases com o SHA-256 de cada arquivo. Se a tag não bater com o `package.json` ou faltar as novidades, ele para e avisa.
 4. Na VM: `sudo bash update-baixar.sh v0.1g`. Ela baixa a versão do GitHub (rápido, sem upload) e publica no satirismo.org/baixar.
-5. Sobe o Instalar e o Mac AppleSilicon no virustotal.com (a caixinha do site linka pra lá).
+5. VirusTotal é automático: no fim do build o GitHub manda os 4 arquivos (`build/virustotal.py`, chave no segredo `VT_API_KEY`) e escreve quantos antivírus reclamaram na página da versão. Pra uma versão antiga: Actions → VirusTotal → Run workflow.
 
 Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`), pra testar antes de lançar. Em `dist/` fica só a versão mais nova. `HISTORICO.md` tem o que mudou e o SHA-256 das versões de antes do GitHub.
 
