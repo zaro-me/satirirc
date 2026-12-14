@@ -47,6 +47,9 @@ def enviar(caminho):
 
 
 def main():
+    # O Windows do GitHub imprime em cp1252, que não tem o ✅.
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     if len(sys.argv) != 3:
         sys.exit('Uso: python build/virustotal.py v0.1f pasta')
     tag, pasta = sys.argv[1], sys.argv[2]
