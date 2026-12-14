@@ -1,0 +1,5 @@
+- Editor de script igual o do mIRC (Alt+R): aba Aliases pra criar comandos seus. Ex.: /rs /say aohAOHoahOAHOha e o /rs manda só o texto. Tem $1, $me, $chan, | pra vários comandos, { } e o resto que o mIRC tinha. A aba Ajuda explica tudo.
+- Alias com nome de tecla vira atalho: /F5, /sF5 (Shift+F5), /cF5 (Ctrl+F5).
+- Macros com qualquer tecla: clique no campo e aperte (F2 a F12, Ctrl+Shift+B, Alt+7...). E cada macro pode ter um comando também (/bomdia).
+- /say, /echo e /alias nome comandos pra criar sem abrir o editor.
+- Conserto: macro com "/me tchau" e depois "/part" agora manda o /me antes de sair do canal (antes ele se perdia).

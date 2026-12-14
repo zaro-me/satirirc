@@ -490,6 +490,32 @@ body[data-modo="escuro"] .categorias li::before { content: "> "; }
 .modal.dialogo-macros { width: min(660px, calc(100vw - 32px)); }
 .lista-macros { list-style: none; margin: 0; padding: 2px; height: 230px; overflow-y: auto; }
 .editor-macro .campo { margin-top: 0; }
+
+/* editor de script (Alt+R): abas de fichário igual o do mIRC */
+.modal.editor-script { width: min(780px, calc(100vw - 32px)); }
+.guias { display: flex; gap: 0; padding-left: 4px; position: relative; z-index: 1; }
+.guia { padding: 3px 12px 2px; margin-right: -2px; background: var(--face); color: var(--texto); border: 0; box-shadow: var(--alto); cursor: default; font: inherit; position: relative; top: 2px; }
+.guia.ativa { top: 0; padding-bottom: 4px; z-index: 2; font-weight: bold; }
+.janela-guia { box-shadow: var(--alto); padding: 8px; }
+.pagina-script { min-height: 340px; }
+.area-script { height: 300px; resize: vertical; white-space: pre; overflow: auto; tab-size: 2; font-size: 13px; }
+.estado-script { margin-top: 6px; padding: 3px 6px; max-height: 76px; overflow-y: auto; font-size: 12px; }
+.erro-script { color: #c00000; cursor: pointer; }
+.erro-script:hover { text-decoration: underline; }
+.aviso-script { color: var(--texto-fraco); }
+.ajuda-script { max-height: 360px; overflow-y: auto; }
+.ajuda-script table { border-collapse: collapse; width: 100%; }
+.ajuda-script td { padding: 2px 6px; vertical-align: top; border-bottom: 1px solid var(--luz); }
+.ajuda-script code { font-family: var(--fonte-chat); white-space: pre; }
+.linha-tecla { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.campo-tecla { width: 150px; cursor: pointer; caret-color: transparent; }
+.campo-tecla:focus { outline: 1px dotted var(--texto); outline-offset: -3px; }
+.campo-comando { width: 150px; }
+.dica-tecla { color: #c00000; flex-basis: 100%; }
+body[data-modo="escuro"] .guia { background: #000; color: #aaa; box-shadow: none; border: 1px solid #555; border-bottom: 0; }
+body[data-modo="escuro"] .guia.ativa { color: #fff; }
+body[data-modo="escuro"] .janela-guia { box-shadow: none; border: 1px solid #555; }
+body[data-modo="escuro"] .erro-script, body[data-modo="escuro"] .dica-tecla { color: #ff5555; }
 .modal.dialogo-personagens { width: min(680px, calc(100vw - 32px)); }
 .bt95.personagem.adicionar { border-style: dashed; }
 .bt95.personagem.adicionar b { color: var(--selecao); }

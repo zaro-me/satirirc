@@ -178,10 +178,21 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
   - **O meu:** você inventa o apelido (`Fulano|malhando`) e a desculpa ("fui malhar, volto sarado"). Sem acento nem espaço no apelido (rede de fora não aceita), até 12 letras. "Guardar na minha lista" deixa ele na lista das próximas vezes (até 12), com ✕ pra tirar.
   - No Satirismo, quem tem conta registrada **não pode** trocar de apelido, porque o servidor amarra o apelido à conta. Nesse caso fica ausente com o apelido normal.
 - **Tocando agora (/np):** lê o que está tocando no Windows (Spotify, navegador, Media Player, etc.).
-- **Meus macros:** você cria e salva os seus e liga numa tecla de F2 a F12.
+- **Editor de script (Alt+R):** igual o do mIRC, com as abas Aliases, Macros e Ajuda. Salva tudo junto.
+  - **Aliases:** comandos seus, um por linha: `/rs /say aohAOHoahOAHOha` e o `/rs` manda só o texto. `|` (com espaço dos dois lados) separa comandos; `{` e `}` pra vários, um por linha; `;` é comentário. O editor mostra quantos comandos tem e aponta a linha com erro (clicando, vai nela).
+  - Variáveis do mIRC: `$1`..`$9`, `$1-`, `$2-3`, `$0`, `$$1` (obrigatório: sem ele não roda e explica), `#$1` (põe o #), `#` sozinho (o canal), `$me`, `$chan`, `$nick`, `$active`, `$network`, `$server`, `$time`, `$date`, `$rand(1,6)`, `$?="pergunta"`, `$+` (cola). Em português também: `$eu`, `$canal`, `$rede`, `$hora`, `$data`, e `$alvo` (pergunta em quem).
+  - Alias com nome de tecla vira atalho: `/F5`, `/sF5` (Shift), `/cF5` (Ctrl), `/aF5` (Alt). Vale antes do macro da mesma tecla.
+  - Alias com nome de comando de fábrica (`/join`) troca ele; dentro do próprio alias, `/join` é o original (senão nunca acaba), e `/!join` chama o original de qualquer lugar.
+  - Sem a barra, só os comandos clássicos do mIRC (`say`, `msg`, `me`, `join`, `part`, `echo`...) valem como comando, pra script colado do mIRC funcionar. O resto vira fala, porque "fala sério" e "dado curioso" são frase, não `/fala` nem `/dado`.
+  - `/say` fala o texto como está, `/echo` escreve só na sua tela, `/alias nome comandos` cria ou troca sem abrir o editor e `/alias nome` apaga.
+  - Freio: no máximo 40 comandos por vez e 10 aliases um dentro do outro, senão o servidor te chuta por flood (ou o alias que chama alias fica em loop). Quem nunca abriu o editor já tem uns de exemplo (`/kkk`, `/oi`, `/sumir`, `/biscoito`).
+- **Meus macros** (aba Macros do editor, ou Alt+M): texto pronto com tecla de atalho.
+  - Tecla: clique no campo e aperte. F2 a F12 (com ou sem Shift/Ctrl/Alt) ou Ctrl/Alt + letra ou número. O que já é do app (Ctrl+C, Ctrl+K, Ctrl+1..9, Alt+O...) e Ctrl+Alt (é o AltGr do ABNT2, que faz / e ?) ficam recusados.
+  - **Comando** (opcional): o macro também roda com `/nome`.
   - Variáveis: `{alvo}`, `{canal}`, `{eu}`, `{hora}`, `{rede}`.
   - Uma linha por mensagem, e pode ter comandos.
   - **Rodízio:** cada vez que roda, sorteia uma linha só, sem repetir até acabar. O "Bom dia, grupo" (F2) já vem assim.
+  - Macro e alias esperam a mensagem de antes sair antes do próximo comando: no "/me vou nessa | /part" o /me chega antes de você sair do canal.
 - **Personagens do Satirismo:** clique e o personagem solta uma fala na conversa, sempre numa linha só. Também funciona com `/fala louco`, `/fala paze` e por aí vai.
   - Quem tem mais falas aparece primeiro: o **Tio Zaro** (só versos que existem de verdade nas músicas do Okupe-O-Loop e do Bloco da Bad Vibe) e depois o **Horóscopo Hipster** (assinado pelo Mr. Hipster Místico).
   - O **Satirzinho** escreve em tiopês, e quando copia o tio assina "SATIRZINHO OKUPE!". O **Paçé** às vezes manda um poema, assinado "Pazé em Poesia".
@@ -220,6 +231,7 @@ Se o `electron-builder` reclamar de "symbolic link" no winCodeSign, extraia `%LO
 - `ui/app.js`: janelas, organizador, menus, pop-ups e comandos.
 - `ui/estilo.css`: Windows 95 e DOS.
 - `ui/macros.js`: as zoeiras prontas.
+- `ui/script.js`: o motor dos aliases (lê o texto do editor e troca as variáveis). Testa sozinho com `node teste/teste-script.js`.
 - `ui/personagens.js`: as falas dos personagens.
 - `ui/som.js`: modem, clipes, bipes sintetizados e os sons do usuário.
 - `ui/sons/`: o `modem.mp3` (gravação de William Termini, domínio público, do Wikimedia Commons) e os clipes do Satirismo cortados dos vídeos.
@@ -254,6 +266,7 @@ SATIRIRC_ARQUIVOS=http://127.0.0.1:18099 SATIRIRC_HOST=127.0.0.1 SATIRIRC_PORTA=
 - `roteiro-novidades.js`: servidor falso + `python ../site/feedback/feedback.py` local (`FB_PORTA=18921 FB_EMISSOR=irc.falso.test FB_CHAVE_JWT_ARQUIVO=chave.txt FB_CHAVE_ADMIN_ARQUIVO=admin.txt STATE_DIRECTORY=pasta`) e o app com `SATIRIRC_SITE=http://127.0.0.1:18921`. Fundo claro/escuro trocando a cor da letra, ausente inventado (guardar, ✕, voltar na hora), janela de P2P que não passou, e Feedback com print chegando com a conta verificada.
 - `../site/feedback/testar-feedback.py`: o serviço de feedback sozinho (conta verificada, anexo proibido, página só com a chave, script injetado, limite por IP).
 - `roteiro-historico.js`: servidor falso (tem `#historia` e `#historia2` com 15 mensagens velhas). Últimas 10, /me velho, CTCP velho ignorado, sem não lida, sair e voltar sem repetir, opção "nada".
+- `roteiro-scripts.js`: servidor falso e pasta de dados já configurada. Editor de script (Alt+R e Alt+M), erro apontado na linha, `/rs`, `$1`, `$$1`, `#$1`, alias que troca o `/join`, `/!join`, `/F7` e `/cF8` como tecla, bloco `{ }`, loop parado, `$?`, `/alias`, macro com Ctrl+Shift+Y e comando, teclas recusadas, e o /me saindo antes do /part.
 - `roteiro-real.js`: servidor de verdade, sem registrar nada.
 - `roteiro-redes.js`: Satirismo e BrasIRC ao mesmo tempo.
 

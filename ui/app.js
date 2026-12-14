@@ -6,6 +6,7 @@
 (function () {
   const { ClienteIRC, minusculo, transporteElectron, transporteWebSocket } = window.SatirIRC;
   const M = window.SatirMacros;
+  const SCR = window.SatirScript;
   const PERS = window.SatirPersonagens;
   const SOM = window.SatirSom;
   const P = window.ponte || null;
@@ -49,6 +50,29 @@
     { id: 'm2', nome: 'Abraço', tecla: 'F3', texto: '/me dá um abraço apertado e levemente desconfortável em {alvo}' },
     { id: 'm3', nome: 'Saída dramática', tecla: '', texto: '/me olha pro horizonte, ajeita o saco e vai embora\n/part Então tá, né? Então deu, né?' },
   ];
+
+  // A aba Aliases do editor de script (Alt+R) começa com isso. Quem nunca abriu o editor usa
+  // estes; ao salvar, vira o texto da pessoa.
+  const ALIASES_INICIAIS = [
+    '; Aliases: comandos seus, igual o mIRC. Um por linha:  /nome o que ele faz',
+    '; $1 = a primeira palavra depois do comando, $1- = tudo, $me = você, $chan = o canal.',
+    '; | separa vários comandos. A aba Ajuda tem o resto. Linha com ; na frente é comentário.',
+    '',
+    '/kkk /say KKKKKKKKKKKKKKKKKKKKKKKKKKKKKK',
+    '/oi /say Olá, $$1! | /me acena pra $1 com a mão suada',
+    '/sumir /me sai de fininho, sem pagar a conta | /part',
+    '/biscoito /me dá um biscoito pra $$1. Não é recompensa, é suborno.',
+    '',
+    '; Alias com nome de tecla vira atalho (sF5 = Shift+F5, cF5 = Ctrl+F5):',
+    '; /F5 /say Tô dando F5 na vida e nada muda',
+    '',
+    '; Vários comandos, um por linha, entre chaves:',
+    '; /bomdia {',
+    ';   /say Bom dia, $chan!',
+    ';   /me serve café com ódio pra todo mundo',
+    '; }',
+    '',
+  ].join('\n');
 
   // ---------------------------------------------------------------- utilidades
 
@@ -1094,7 +1118,9 @@
         ['Sair deste canal', () => { const b = bufferFoco(); if (b && b.tipo === 'canal') b.rede.irc.sairCanal(b.nome, M.saida()); }, { se: emCanal }],
       ]],
       ['Ferramentas', [
+        ['Editor de script (aliases e macros)...', () => editorScript('aliases'), { atalho: 'Alt+R' }],
         ['Macros...', () => dialogoMacros(), { atalho: 'Alt+M' }],
+
         ['Personagens do Satirismo...', () => dialogoPersonagens(), { atalho: 'Alt+P' }],
         ['ASCII emojis...', () => popupAscii()],
         '-',
@@ -1193,11 +1219,12 @@
 
   function menuMacros(botao) {
     const r = botao.getBoundingClientRect();
-    const meus = (cfg.macros || []).map((m) => [`${m.nome}${m.tecla ? '' : ''}`, () => rodarMacro(m), { atalho: m.tecla || '' }]);
+    const meus = (cfg.macros || []).map((m) => [m.nome, () => rodarMacro(m), { atalho: m.tecla || (m.comando ? '/' + m.comando : '') }]);
     abrirMenuFlutuante(r.left, r.bottom, [
       ...(meus.length ? meus : [['(nenhum macro seu ainda)', () => dialogoMacros()]]),
       '-',
-      ['Criar / editar meus macros...', () => dialogoMacros()],
+      ['Criar / editar meus macros...', () => dialogoMacros(), { atalho: 'Alt+M' }],
+      ['Meus comandos (aliases)...', () => editorScript('aliases'), { atalho: 'Alt+R' }],
       '-',
       ['🐟 Slap', () => COMANDOS.slap([])],
       ['🔥 Zoar', () => COMANDOS.zoar([])],
@@ -2664,8 +2691,8 @@
     return linhas[sac.pop()] || '';
   }
 
-  async function rodarMacro(m) {
-    const b = precisaConversa();
+  async function rodarMacro(m, onde) {
+    const b = precisaConversa(onde || bufferFoco());
     if (!b) return;
     const escolhido = m.modo === 'rodizio' ? linhaDoRodizio(m) : m.texto;
     let alvo = null;
@@ -2675,62 +2702,222 @@
     }
     const vars = { alvo: alvo || '', canal: b.nome, eu: b.rede.irc.nick, hora: hora(new Date()), rede: b.rede.def.nome };
     const texto = escolhido.replace(/\{(alvo|canal|eu|hora|rede)\}/g, (_, k) => vars[k]);
-    for (const l of texto.split(/\r?\n/)) if (l.trim()) processar(l, b);
+    for (const l of texto.split(/\r?\n/)) {
+      if (!l.trim()) continue;
+      await b.rede.irc.esperarFila();
+      await processar(l, b);
+    }
   }
 
-  async function dialogoMacros() {
+  // ---------------------------------------------------------------- teclas de atalho livres
+
+  // "Ctrl+Shift+B", "Alt+7", "Shift+F5"... (no Mac o Cmd conta como Ctrl, igual o Ctrl+1..9).
+  // Letra e número pelo lugar da tecla (e.code), pra o atalho não mudar com o layout.
+  function teclaDoEvento(e) {
+    if (['Control', 'Shift', 'Alt', 'Meta', 'AltGraph'].includes(e.key)) return null;
+    let base = null;
+    if (/^F([1-9]|1[0-2])$/.test(e.key)) base = e.key;
+    else if (/^Key[A-Z]$/.test(e.code || '')) base = e.code.slice(3);
+    else if (/^Digit\d$/.test(e.code || '')) base = e.code.slice(5);
+    if (!base) return null;
+    const mods = [];
+    if (e.ctrlKey || e.metaKey) mods.push('Ctrl');
+    if (e.altKey) mods.push('Alt');
+    if (e.shiftKey) mods.push('Shift');
+    return [...mods, base].join('+');
+  }
+  const TECLAS_DA_CASA = {
+    F1: 'é a Ajuda',
+    'Alt+O': 'abre as Opções', 'Alt+M': 'abre os Macros', 'Alt+P': 'abre os Personagens', 'Alt+R': 'abre o editor de script', 'Alt+F4': 'fecha o programa',
+    'Ctrl+K': 'é a cor', 'Ctrl+B': 'é o negrito', 'Ctrl+C': 'é copiar', 'Ctrl+V': 'é colar', 'Ctrl+X': 'é recortar',
+    'Ctrl+A': 'é selecionar tudo', 'Ctrl+Z': 'é desfazer', 'Ctrl+Y': 'é refazer', 'Ctrl+Shift+Z': 'é refazer',
+    'Ctrl+R': 'recarrega a janela', 'Ctrl+W': 'fecha coisa', 'Ctrl+Q': 'sai do programa no Mac', 'Ctrl+H': 'esconde o programa no Mac', 'Ctrl+M': 'minimiza no Mac',
+    'Ctrl+Shift+I': 'é a ferramenta de programador',
+  };
+  // Devolve o motivo de não poder, ou null se pode.
+  function teclaProibida(t) {
+    if (TECLAS_DA_CASA[t]) return TECLAS_DA_CASA[t];
+    if (/^Ctrl\+[1-9]$/.test(t)) return 'pula de janela';
+    const base = t.split('+').pop();
+    if (/^F\d/.test(base)) return null;
+    if (/^Ctrl\+Alt\+/.test(t)) return 'Ctrl+Alt é o AltGr do teclado (é com ele que sai / e ? no ABNT2)';
+    if (!/^(Ctrl|Alt)\+/.test(t)) return 'letra e número sem Ctrl ou Alt atrapalham a digitação';
+    return null;
+  }
+  // Campo "clique e aperte a tecla".
+  function campoTecla(aoMudar) {
+    const inp = el('input', { type: 'text', readonly: true, class: 'campo-tecla', placeholder: 'clique aqui e aperte' });
+    const msg = el('small', { class: 'dica-tecla' });
+    const definir = (v, aviso = '') => { inp.value = v || ''; msg.textContent = aviso; };
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' || e.key === 'Escape' || e.key === 'Enter') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Backspace' || e.key === 'Delete') { definir(''); aoMudar(''); return; }
+      const t = teclaDoEvento(e);
+      if (!t) return;
+      const ruim = teclaProibida(t);
+      if (ruim) { msg.textContent = `${t} não dá: ${ruim}.`; return; }
+      definir(t);
+      aoMudar(t);
+    });
+    const limpar = el('button', { type: 'button', class: 'bt95', text: 'Sem tecla', onclick: () => { definir(''); aoMudar(''); } });
+    return { el: el('span', { class: 'linha-tecla' }, inp, limpar, msg), definir };
+  }
+
+  // A aba Macros do editor de script.
+  function montarMacros() {
     let macros = (cfg.macros || []).map((m) => ({ ...m }));
     let sel = macros[0] ? macros[0].id : null;
     const lista = el('ul', { class: 'lista-macros afundado' });
     const nome = el('input', { type: 'text', maxlength: '40' });
-    const tecla = el('select', {}, el('option', { value: '', text: '(nenhuma)' }), ...['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'].map((f) => el('option', { value: f, text: f })));
+    const tecla = campoTecla((t) => { guardar(t); desenharLista(); });
+    const comando = el('input', { type: 'text', maxlength: '32', placeholder: '(nenhum)', spellcheck: 'false', class: 'campo-comando' });
     const texto = el('textarea', { rows: '6', spellcheck: 'false', maxlength: '8000' });
     const modo = el('select', {},
       el('option', { value: 'tudo', text: 'Manda todas as linhas, uma depois da outra' }),
       el('option', { value: 'rodizio', text: 'Rodízio: sorteia uma linha por vez, sem repetir até acabar' }));
     const editor = el('div', { class: 'editor-macro' },
       el('label', { class: 'campo' }, el('span', { text: 'Nome:' }), nome),
-      el('label', { class: 'campo' }, el('span', { text: 'Tecla de atalho:' }), tecla),
+      el('div', { class: 'campo' }, el('span', { text: 'Tecla de atalho (F2 a F12, ou Ctrl/Alt + letra ou número):' }), tecla.el),
+      el('label', { class: 'campo' }, el('span', { text: 'Comando (opcional, roda o macro escrevendo /isso):' }), el('span', { class: 'linha-tecla' }, el('b', { text: '/' }), comando)),
       el('label', { class: 'campo' }, el('span', { text: 'Cada vez que rodar:' }), modo),
       el('label', { class: 'campo' }, el('span', { text: 'O que manda (uma linha por mensagem, ou uma frase por linha no rodízio; pode usar /me, /join, qualquer comando):' }), texto),
       el('p', { class: 'dica', text: 'Variáveis: {alvo} (pergunta em quem), {canal}, {eu}, {hora}, {rede}. Ex.: /me joga um balde de água fria em {alvo}. No rodízio, escreva vários "Bom dia, grupo" diferentes, um por linha, e cada F2 manda um.' }));
-    const guardar = () => {
+    const limparComando = (v) => v.trim().replace(/^\/+/, '').toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 32);
+    function guardar(novaTecla) {
       const m = macros.find((x) => x.id === sel);
       if (!m) return;
       m.nome = nome.value.trim() || 'Sem nome';
-      m.tecla = tecla.value;
+      if (novaTecla !== undefined) {
+        // Uma tecla só pode ter um dono: quem tinha perde.
+        for (const x of macros) if (x !== m && novaTecla && x.tecla === novaTecla) x.tecla = '';
+        m.tecla = novaTecla;
+      }
+      m.comando = limparComando(comando.value);
       m.texto = texto.value;
       m.modo = modo.value;
-    };
-    const desenhar = () => {
+    }
+    function desenharLista() {
       lista.replaceChildren(...macros.map((m) => el('li', { class: m.id === sel ? 'selecionada' : '', onclick: () => { guardar(); sel = m.id; desenhar(); } },
-        el('span', { text: m.nome }), m.tecla ? el('small', { text: ' ' + m.tecla }) : null, m.modo === 'rodizio' ? el('small', { text: ' ↻', title: 'Rodízio' }) : null)));
+        el('span', { text: m.nome }), m.tecla ? el('small', { text: ' ' + m.tecla }) : null, m.comando ? el('small', { text: ' /' + m.comando }) : null,
+        m.modo === 'rodizio' ? el('small', { text: ' ↻', title: 'Rodízio' }) : null)));
+    }
+    function desenhar() {
+      desenharLista();
       const m = macros.find((x) => x.id === sel);
       editor.hidden = !m;
-      if (m) { nome.value = m.nome; tecla.value = m.tecla || ''; texto.value = m.texto; modo.value = m.modo || 'tudo'; }
-    };
-    for (const campo of [nome, tecla, texto, modo]) campo.addEventListener('input', () => { guardar(); if (campo === nome) lista.querySelector('.selecionada span').textContent = nome.value; });
+      if (m) { nome.value = m.nome; tecla.definir(m.tecla || ''); comando.value = m.comando || ''; texto.value = m.texto; modo.value = m.modo || 'tudo'; }
+    }
+    for (const campo of [nome, comando, texto, modo]) campo.addEventListener('input', () => { guardar(); if (campo === nome || campo === comando) desenharLista(); });
     desenhar();
+    const corpo = el('div', { class: 'pagina-script' }, el('div', { class: 'duas-colunas larga-dir' },
+      el('div', {}, lista,
+        el('div', { class: 'botoes-lista' },
+          el('button', { type: 'button', class: 'bt95', text: 'Novo', onclick: () => { guardar(); const m = { id: 'm' + Date.now().toString(36), nome: 'Macro novo', tecla: '', texto: '' }; macros.push(m); sel = m.id; desenhar(); nome.select(); } }),
+          el('button', { type: 'button', class: 'bt95', text: 'Apagar', onclick: () => { macros = macros.filter((x) => x.id !== sel); sel = macros[0] ? macros[0].id : null; desenhar(); } }),
+          el('button', { type: 'button', class: 'bt95', text: 'Testar', onclick: () => { guardar(); const m = macros.find((x) => x.id === sel); if (m) rodarMacro(m); } }))),
+      editor));
+    return {
+      el: corpo,
+      coletar() {
+        guardar();
+        const usadas = new Set();
+        const cmds = new Set();
+        for (const m of macros) {
+          if (m.tecla && (usadas.has(m.tecla) || teclaProibida(m.tecla))) m.tecla = '';
+          if (m.tecla) usadas.add(m.tecla);
+          if (m.comando && cmds.has(m.comando)) m.comando = '';
+          if (m.comando) cmds.add(m.comando);
+        }
+        return macros;
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------- editor de script (Alt+R)
+
+  const AJUDA_SCRIPT = [
+    ['/rs /say aohAOHoahOAHOha', '/rs manda o texto no canal ou conversa'],
+    ['/oi /say Olá, $1! | /me acena', '| separa comandos (com espaço dos dois lados)'],
+    ['/j /join #$1', '#$1 põe o # se você esquecer: /j satirismo'],
+    ['/F5 /say ...  ·  /sF5  ·  /cF5', 'alias com nome de tecla vira atalho (F5, Shift+F5, Ctrl+F5)'],
+    ['/bomdia {\n  /say Bom dia!\n  /me boceja\n}', 'vários comandos, um por linha, entre chaves'],
+    ['; qualquer coisa', 'comentário (o SatirIRC ignora)'],
+    ['$1  $2  ...  $9', 'a 1ª, 2ª... palavra depois do comando'],
+    ['$1-  ·  $2-  ·  $1-3', 'da 1ª até o fim · da 2ª até o fim · da 1ª à 3ª'],
+    ['$$1', 'obrigatório: sem ele o comando não roda e avisa'],
+    ['$0', 'quantas palavras vieram'],
+    ['$me  ·  $chan  ·  #', 'seu apelido · o canal atual (# sozinho também)'],
+    ['$nick', 'a pessoa da conversa privada'],
+    ['$network  ·  $server', 'nome da rede · endereço do servidor'],
+    ['$time  ·  $date', 'hora (13:37:00) · data (14/12/2026)'],
+    ['$rand(1,6)', 'número sorteado'],
+    ['$?="Qual a pergunta?"', 'pergunta na hora, numa janelinha'],
+    ['$alvo', 'pergunta em quem (a lista do canal)'],
+    ['$1 $+ !', '$+ cola os dois lados: fulano!'],
+    ['$eu $canal $rede $hora $data', 'os mesmos, em português'],
+    ['say oi  ·  msg $chan oi', 'sem a barra, só os comandos clássicos do mIRC (say, msg, me, join, part...) valem; o resto vira fala'],
+    ['/say texto', 'fala o texto (mesmo começando com /)'],
+    ['/echo texto', 'escreve só na sua tela, ninguém vê'],
+    ['/!join', 'o /join de fábrica, mesmo se você criou um alias /join'],
+    ['/alias nome comandos', 'cria ou troca um alias sem abrir o editor (/alias nome sozinho apaga)'],
+  ];
+
+  async function editorScript(aba = 'aliases') {
+    const area = el('textarea', { class: 'area-script', spellcheck: 'false', wrap: 'off', maxlength: '60000' });
+    area.value = meuScript().texto;
+    const estado = el('div', { class: 'estado-script afundado' });
+    const irParaLinha = (n) => {
+      const ls = area.value.split('\n');
+      const ini = ls.slice(0, n - 1).reduce((s, l) => s + l.length + 1, 0);
+      area.focus();
+      area.setSelectionRange(ini, ini + (ls[n - 1] || '').length);
+    };
+    const conferir = () => {
+      const { aliases, erros } = SCR.ler(area.value);
+      const todos = [...aliases.values()];
+      const fabrica = todos.filter((a) => COMANDOS[minusculo(a.nome)]).map((a) => a.nome);
+      estado.replaceChildren(
+        el('div', { text: todos.length ? `${todos.length} comando${todos.length > 1 ? 's' : ''}: ${todos.map((a) => a.tecla || '/' + a.nome).join('  ')}` : 'Nenhum alias ainda.' }),
+        fabrica.length ? el('div', { class: 'aviso-script', text: `${fabrica.map((n) => '/' + n).join(', ')} troca o comando de fábrica (o original continua em /!${fabrica[0]}).` }) : null,
+        ...erros.map((e) => el('div', { class: 'erro-script', title: 'Clique pra ir na linha', text: `Linha ${e.linha}: ${e.msg}`, onclick: () => irParaLinha(e.linha) })));
+    };
+    let espera;
+    area.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(conferir, 250); });
+    area.addEventListener('keydown', (e) => { if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.shiftKey) { e.preventDefault(); inserir(area, '  '); } });
+    conferir();
+    const macrosEd = montarMacros();
+    const paginas = {
+      aliases: el('div', { class: 'pagina-script' }, area, estado),
+      macros: macrosEd.el,
+      ajuda: el('div', { class: 'pagina-script ajuda-script' },
+        el('p', { text: 'Aliases são comandos seus, escritos igual no mIRC: um por linha, o nome e o que ele faz. Macros são textos prontos com tecla de atalho (e agora também com comando). Os dois salvam juntos.' }),
+        el('table', {}, AJUDA_SCRIPT.map(([c, d]) => el('tr', {}, el('td', {}, el('code', { text: c })), el('td', { text: d }))))),
+    };
+    const guias = el('div', { class: 'guias' });
+    const mostrar = (k) => {
+      for (const [id, p] of Object.entries(paginas)) p.hidden = id !== k;
+      guias.querySelectorAll('button').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === k));
+      if (k === 'aliases') setTimeout(() => area.focus(), 40);
+    };
+    guias.append(...[['aliases', 'Aliases'], ['macros', 'Macros'], ['ajuda', 'Ajuda']].map(([k, t]) => el('button', { type: 'button', class: 'guia', dataset: { aba: k }, text: t, onclick: () => mostrar(k) })));
     const res = await modal({
-      titulo: 'Meus macros',
-      classe: 'dialogo-macros',
-      corpo: el('div', { class: 'duas-colunas larga-dir' },
-        el('div', {}, lista,
-          el('div', { class: 'botoes-lista' },
-            el('button', { type: 'button', class: 'bt95', text: 'Novo', onclick: () => { guardar(); const m = { id: 'm' + Date.now().toString(36), nome: 'Macro novo', tecla: '', texto: '' }; macros.push(m); sel = m.id; desenhar(); nome.select(); } }),
-            el('button', { type: 'button', class: 'bt95', text: 'Apagar', onclick: () => { macros = macros.filter((x) => x.id !== sel); sel = macros[0] ? macros[0].id : null; desenhar(); } }),
-            el('button', { type: 'button', class: 'bt95', text: 'Testar', onclick: () => { guardar(); const m = macros.find((x) => x.id === sel); if (m) rodarMacro(m); } }))),
-        editor),
+      titulo: 'Editor de script do SatirIRC',
+      classe: 'editor-script',
+      corpo: el('div', {}, guias, el('div', { class: 'paginas-script janela-guia' }, ...Object.values(paginas))),
       botoes: [{ texto: 'Salvar', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+      aoAbrir: () => mostrar(aba),
     });
     if (res.botao !== 'ok') return;
-    guardar();
-    // Uma tecla só pode ter um dono.
-    const usadas = new Set();
-    for (const m of macros) { if (m.tecla && usadas.has(m.tecla)) m.tecla = ''; if (m.tecla) usadas.add(m.tecla); }
-    await salvarCfg({ macros });
-    aviso('Macros salvos.', 'ok');
+    const macros = macrosEd.coletar();
+    await salvarCfg({ macros, aliases: area.value });
+    const { erros } = meuScript();
+    if (erros.length) aviso(`Salvo, mas o script tem ${erros.length} linha${erros.length > 1 ? 's' : ''} com problema (Alt+R mostra onde).`, 'erro', 7000);
+    else aviso('Script e macros salvos.', 'ok');
   }
+  const dialogoMacros = () => editorScript('macros');
+
 
   // ---------------------------------------------------------------- personagens
 
@@ -2942,11 +3129,14 @@
     ['/registrar', 'registra seu apelido no Satirismo'],
     ['/canais', 'lista de canais da rede'],
     ['/ns ... · /cs ...', 'fala com o NickServ / ChanServ'],
+    ['/say texto · /echo texto', 'fala o texto como está · escreve só na sua tela'],
+    ['/alias nome comandos', 'cria um comando seu (Alt+R abre o editor de script, igual o mIRC)'],
     ['/clear', 'limpa a janela'],
     ['/quote LINHA', 'comando IRC cru'],
   ];
   const ATALHOS = [
-    ['Ctrl+Tab', 'próxima janela'], ['Ctrl+1 a 4', 'pula pro painel'], ['F1', 'esta ajuda'], ['F2 a F12', 'seus macros'],
+    ['Ctrl+Tab', 'próxima janela'], ['Ctrl+1 a 4', 'pula pro painel'], ['F1', 'esta ajuda'], ['F2 a F12, Ctrl/Alt+tecla', 'seus macros e aliases de tecla'],
+    ['Alt+R', 'editor de script (aliases e macros)'],
     ['Alt+O / Alt+M / Alt+P', 'opções / macros / personagens'], ['Tab', 'completa apelido'], ['↑ ↓', 'repete o que você escreveu'],
     ['Ctrl+K / Ctrl+B', 'cor / negrito (códigos do mIRC)'], ['Ctrl + / Ctrl -', 'letra maior / menor'],
   ];
@@ -3255,6 +3445,16 @@
     query: (a) => { if (!a[0]) return info(alvoAtual(), 'Uso: /query apelido'); const r = redeAtual(); abrirPv(r, a[0]); if (a[1]) r.irc.mensagem(a[0], a.slice(1).join(' ')); },
     notice: (a) => { if (a.length < 2) return info(alvoAtual(), 'Uso: /notice alvo texto'); redeAtual().irc.mensagem(a[0], a.slice(1).join(' '), 'notice'); },
     me: (_a, resto) => { const b = conversaAtual(); if (b && resto) b.rede.irc.acao(b.nome, resto); },
+    // /say: fala o texto como está, mesmo começando com / (é o que os aliases usam).
+    say: (_a, resto) => {
+      const b = conversaAtual();
+      if (!b || !resto) return;
+      if (!b.rede.irc.registrado) return info(b, 'Não está conectado. Espera reconectar.', 'erro');
+      b.rede.irc.mensagem(b.nome, resto);
+    },
+    echo: (_a, resto) => info(alvoAtual(), resto || ''),
+    alias: (a, resto) => mudarAlias(a[0], a[0] ? resto.slice(a[0].length).trim() : '', alvoAtual()),
+    script: () => editorScript('aliases'),
     nick: (a) => { const e = validarNick(a[0] || ''); if (e) return info(alvoAtual(), e, 'erro'); redeAtual().irc.trocarNick(a[0]); },
     away: (_a, resto) => ficarAusente(resto ? { rotulo: 'Ausente', sufixo: 'fora', msg: resto } : M.MOTIVOS_AUSENCIA[M.MOTIVOS_AUSENCIA.length - 1]),
     back: () => voltar(),
@@ -3345,20 +3545,116 @@
   };
   Object.assign(COMANDOS, { j: COMANDOS.join, leave: COMANDOS.part, q: COMANDOS.query, ausente: COMANDOS.away, voltei: COMANDOS.back, k: COMANDOS.kick, arquivo: COMANDOS.enviar, upload: COMANDOS.enviar, dcc: COMANDOS.direto });
 
-  function processar(texto, b) {
+  // ---------------------------------------------------------------- aliases (o script do Alt+R)
+
+  let scriptLido = null;
+  function meuScript() {
+    const texto = typeof cfg.aliases === 'string' ? cfg.aliases : ALIASES_INICIAIS;
+    if (!scriptLido || scriptLido.texto !== texto) scriptLido = { texto, ...SCR.ler(texto) };
+    return scriptLido;
+  }
+  const MAX_COMANDOS_ALIAS = 40; // por vez, somando os aliases que um chama do outro
+  const MAX_FUNDO_ALIAS = 10;
+
+  async function perguntarTexto(titulo, rotulo) {
+    const res = await modal({
+      titulo,
+      corpo: campoTexto('texto', rotulo, '', { maxlength: '400' }),
+      botoes: [{ texto: 'OK', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+    });
+    return res.botao === 'ok' ? res.campos.texto : null;
+  }
+
+  // No script o comando vem com barra. Sem a barra, só os clássicos do mIRC contam como comando
+  // (pra script colado do mIRC funcionar: "msg $chan oi", "join #$1"); o resto vira fala.
+  // Os nossos ficam de fora de propósito: "fala sério", "dado curioso" e "som na caixa" são frase.
+  const CLASSICOS_MIRC = new Set(['say', 'msg', 'me', 'describe', 'notice', 'echo', 'join', 'part', 'query', 'nick', 'mode', 'kick', 'ban', 'topic', 'invite', 'whois', 'away', 'quit', 'quote', 'raw', 'op', 'deop', 'voice', 'clear']);
+  function linhaDeScript(l) {
+    const t = l.trim();
+    if (t.startsWith('/')) return '/' + t.replace(/^\/+/, '');
+    if (CLASSICOS_MIRC.has(t.split(' ')[0].toLowerCase().replace(/^!/, ''))) return '/' + t;
+    return '/say ' + t;
+  }
+
+  async function rodarAlias(a, params, b, exec) {
+    const chave = a.nome.toLowerCase();
+    const pilha = exec ? exec.pilha : [];
+    const conta = exec ? exec.conta : { n: 0 };
+    if (pilha.length >= MAX_FUNDO_ALIAS) { info(b, `/${a.nome}: um alias chamando outro sem parar. Parei.`, 'erro'); return; }
+    const dentro = { pilha: [...pilha, chave], conta };
+    const r = b ? b.rede : redeFoco();
+    const ctx = {
+      params,
+      me: r ? r.irc.nick : cfg.nick || '',
+      chan: b && b.tipo === 'canal' ? b.nome : '',
+      active: b ? b.nome : '',
+      network: r ? r.def.nome : '',
+      server: r ? r.def.host : '',
+      nick: b && b.tipo === 'pv' ? b.nome : '',
+      perguntar: (t) => perguntarTexto('/' + a.nome, t),
+      alvo: () => escolherAlvo('/' + a.nome, 'aplicar'),
+    };
+    for (const cmd of a.comandos) {
+      let l;
+      try { l = await SCR.avaliar(cmd, ctx); } catch (e) {
+        if (e.faltou) info(b, `/${a.nome} precisa de alguma coisa depois (ex.: /${a.nome} fulano).`, 'erro');
+        else if (!e.cancelou) info(b, `/${a.nome}: ${e.message}`, 'erro');
+        return;
+      }
+      if (!l.trim()) continue;
+      if (++conta.n > MAX_COMANDOS_ALIAS) { info(b, `/${a.nome}: mais de ${MAX_COMANDOS_ALIAS} comandos de uma vez. Parei, senão o servidor te chuta por flood.`, 'erro'); return; }
+      if (r) await r.irc.esperarFila();
+      await processar(linhaDeScript(l), b, dentro);
+    }
+  }
+
+  // /alias nome comandos (cria ou troca) e /alias nome (apaga), sem abrir o editor.
+  async function mudarAlias(nome, corpo, b) {
+    if (!nome) return editorScript('aliases');
+    nome = nome.replace(/^\/+/, '');
+    const { texto, aliases } = meuScript();
+    const atual = aliases.get(nome.toLowerCase());
+    const linhas = texto.split(/\r?\n/);
+    if (atual && /\{\s*$/.test(linhas[atual.linha - 1])) return info(b, `/${nome} tem várias linhas; muda ele no editor (Alt+R).`, 'erro');
+    if (!corpo) {
+      if (!atual) return info(b, `Não tem alias /${nome}.`, 'erro');
+      linhas.splice(atual.linha - 1, 1);
+      await salvarCfg({ aliases: linhas.join('\n') });
+      return info(b, `Alias /${nome} apagado.`);
+    }
+    const nova = `/${nome} ${corpo}`;
+    const teste = SCR.ler(nova);
+    if (teste.erros.length) return info(b, teste.erros[0].msg, 'erro');
+    if (atual) linhas[atual.linha - 1] = nova;
+    else { while (linhas.length && !linhas[linhas.length - 1].trim()) linhas.pop(); linhas.push(nova, ''); }
+    await salvarCfg({ aliases: linhas.join('\n') });
+    info(b, `${atual ? 'Trocado' : 'Criado'}: ${nova}`);
+  }
+
+  function processar(texto, b, exec) {
     if (!texto.trim()) return;
     ctxBuffer = b || bufferFoco();
     try {
       if (texto.startsWith('/') && !texto.startsWith('//')) {
         const [cmd, ...args] = texto.slice(1).split(' ');
         const resto = texto.slice(cmd.length + 2).trim();
-        const fn = COMANDOS[minusculo(cmd)];
-        if (fn) { fn(args.filter(Boolean), resto); return; }
-        const asc = (cfg.asciiProprios || []).find((x) => x.comando && x.comando === minusculo(cmd));
+        // Ordem: alias seu → macro com comando → comando de fábrica. /!join pula direto pro de fábrica.
+        // Dentro do próprio alias /join, o /join é o de fábrica (igual o mIRC), senão nunca acaba.
+        const deFabrica = cmd.startsWith('!');
+        const nome = deFabrica ? cmd.slice(1) : cmd;
+        if (!deFabrica && nome) {
+          const a = meuScript().aliases.get(nome.toLowerCase());
+          if (a && !(exec && exec.pilha[exec.pilha.length - 1] === nome.toLowerCase())) return rodarAlias(a, args.filter(Boolean), ctxBuffer, exec);
+          const mc = (cfg.macros || []).find((m) => m.comando && m.comando === nome.toLowerCase());
+          if (mc) return rodarMacro(mc, ctxBuffer);
+        }
+        const fn = COMANDOS[minusculo(nome)];
+        if (fn) return fn(args.filter(Boolean), resto);
+        const asc = (cfg.asciiProprios || []).find((x) => x.comando && x.comando === minusculo(nome));
         if (asc) { mandarAscii(asc); return; }
         const r = redeAtual();
         if (!r || !r.irc.registrado) { info(ctxBuffer, 'Não está conectado.', 'erro'); return; }
-        r.irc.enviar(cmd.toUpperCase() + (resto ? ' ' + resto : ''));
+        r.irc.enviar(nome.toUpperCase() + (resto ? ' ' + resto : ''));
         return;
       }
       const alvo = conversaAtual();
@@ -3433,9 +3729,14 @@
     if (e.altKey && minusculo(e.key) === 'o') { e.preventDefault(); dialogoOpcoes(); return; }
     if (e.altKey && minusculo(e.key) === 'm') { e.preventDefault(); dialogoMacros(); return; }
     if (e.altKey && minusculo(e.key) === 'p') { e.preventDefault(); dialogoPersonagens(); return; }
-    if (/^F([2-9]|1[0-2])$/.test(e.key)) {
-      const m = (cfg.macros || []).find((x) => x.tecla === e.key);
-      if (m) { e.preventDefault(); rodarMacro(m); }
+    if (e.altKey && !e.ctrlKey && e.code === 'KeyR') { e.preventDefault(); editorScript('aliases'); return; }
+    // Teclas suas: alias com nome de tecla (/F5, /sF5, /cF5) primeiro, depois os macros.
+    const t = teclaDoEvento(e);
+    if (t && !teclaProibida(t)) {
+      const a = [...meuScript().aliases.values()].find((x) => x.tecla === t);
+      if (a) { e.preventDefault(); rodarAlias(a, [], bufferFoco()); return; }
+      const m = (cfg.macros || []).find((x) => x.tecla === t);
+      if (m) { e.preventDefault(); rodarMacro(m); return; }
     }
     if (e.key === 'Escape') fecharMenus();
   });
@@ -3772,7 +4073,8 @@
     dialogoNerd, importarHalloy, servidoresDoHalloy, lerToml, avancadoDe,
     redes, buffers, janelas, cfg: () => cfg, processar, abrir, organizar, minimizar, maximizar, fecharJanela, focar, abrirExplorador,
     minimizarTodas, restaurarTodas, abrirTodas,
-    ficarAusente, voltar, ausencia, M, PERS, dialogoMacros, dialogoPersonagens, dialogoOpcoes, dialogoServidores, centralDoCanal,
+    ficarAusente, voltar, ausencia, M, PERS, dialogoMacros, editorScript, meuScript, dialogoPersonagens,
+ dialogoOpcoes, dialogoServidores, centralDoCanal,
     alternarModo, rodarMacro, statusDe, acharBuffer, bufferFoco, conectarRede,
     popupAscii, deveBipar, personagens, SOM, P2P, enviarArquivo, buffer, mostrarAvisoDeIdade, procurarAtualizacao, abrirFeedback, popupFalhaP2P, popupAusente,
   };

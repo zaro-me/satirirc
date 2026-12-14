@@ -140,6 +140,14 @@
       else this.timerFila = setTimeout(passo, espera);
     }
 
+    // Espera as mensagens da fila saírem. Macro e alias chamam isso entre um comando e outro:
+    // JOIN/PART saem na hora, e sem esperar o "/me tchau | /part" saía o PART antes do /me
+    // (o /me chegava num canal onde você já não estava).
+    async esperarFila(maxMs = 15000) {
+      const fim = Date.now() + maxMs;
+      while ((this.filaMsg.length || this.timerFila) && Date.now() < fim) await new Promise((r) => setTimeout(r, 25));
+    }
+
     // --- conexão
     // Opções de nerd (todas opcionais):
     //   usuario: o "ident" do USER; senhaServidor: vai no PASS antes de tudo;

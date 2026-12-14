@@ -385,7 +385,7 @@ rodar(async () => {
   await T.foto('13-macros-e-falas');
 
   S.dialogoMacros();
-  await esperarModal('Meus macros');
+  await esperarModal('Editor de script');
   await T.foto('14-editor-de-macros');
   clicar('Novo');
   await dormir(100);
