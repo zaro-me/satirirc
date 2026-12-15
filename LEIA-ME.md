@@ -165,6 +165,22 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
   - Ainda vale o de sempre: o IP público de quem aceitou vai pra outra ponta. Só aceite de quem você conhece.
 - Por trás: WebRTC (o mesmo das chamadas de vídeo), STUN do Google e da Cloudflare, combinação por CTCP `SATIRP2P` em privado (`ui/p2p.js`).
 
+### FServ: uma pasta compartilhada, servida do próprio computador
+- Desligada de fábrica. Liga em Opções → FServ (ou `/fserv on`): um aviso explica o que os outros vão ver e traz a MOTD da FServ; só passa quem marcar que leu e entendeu. Depois escolhe **uma** pasta. `/fserv off` desliga; `/fserv` mostra como está.
+- Visitar: `/fserv apelido` (ou `/trigger apelido`), ou clique direito no apelido → 📂 FServ. Janela tipo Explorer: dois cliques entram na pasta ou pedem o arquivo, ↑ Subir volta, ◀ ▶ trocam de página. A MOTD aparece no topo.
+- Quando o dono aprova, o arquivo vai pelo P2P de sempre (`ui/p2p.js`), com o id que quem pediu está esperando, e entra sozinho do outro lado (confere quem mandou, o id e o tamanho). Oferta que não foi pedida, de outra pessoa ou com outro tamanho continua perguntando.
+- **A lista vai pelo IRC, o arquivo vai direto.** Olhar a lista não mostra o IP de ninguém; o IP público só vai pra quem recebe um arquivo. Por isso, de fábrica, o dono aprova cada pedido ("[Mandar] [Recusar]" na conversa privada). A opção "Mandar sozinho" avisa disso.
+- Quem vê: só quem tem conta registrada (de fábrica; a conta vem do servidor pela tag `account`, o app pede a capacidade `account-tag`) ou todo mundo, e opcionalmente só quem está num canal junto. Só responde na rede do Satirismo.
+- MOTD da FServ (no aviso de ligar, no topo da janela de quem visita, na linha de "ligada" e no manual): tudo o que é disponibilizado é responsabilidade de quem compartilha; conteúdo ilícito de qualquer tipo não é aceitável e dá ban imediato do servidor. O mesmo texto vai pro MOTD do servidor (`site/irc/motd-fserv.txt`, ver `site/LANCAMENTO.md`).
+- A parede do disco fica no processo principal (`main.js`, `fserv:*`). A página nunca vê o caminho de um arquivo, só o relativo; o caminho da pasta não sai do computador (pra quem visita ela é `/`) e a config salva pela página não consegue trocar a pasta.
+  - Recusa `..`, `.`, barra invertida, caminho absoluto, `:` (fluxos do NTFS), nome terminando em ponto ou espaço, nome de aparelho (CON, NUL, COM1...), começando com ponto, mais de 8 níveis.
+  - Cada pedaço do caminho é conferido com `lstat`: symlink e junction ficam de fora. No fim, o `realpath` tem que bater exatamente com o caminho montado (pega o nome curto 8.3, tipo `ARQUIV~1`) e ficar dentro da pasta.
+  - Oculto e de sistema: o Node não enxerga esses atributos, então o app pergunta pro Windows (`dir /a:h` e `/a:s`, com a pasta no `cwd`, não no comando). Se não der pra perguntar, não lista.
+  - Não aceita como pasta um disco inteiro, a pasta do usuário (ou uma que a contenha) nem a pasta de dados do SatirIRC.
+  - Arquivo vazio e acima do tamanho máximo (4 GB de fábrica, Opções → FServ) nem aparecem.
+- Limites: até 300 itens por pasta, em páginas de 100; 10 LISTA/PEGA por minuto por pessoa e 20 somando todo mundo (passou, fica sem resposta, nem o NEGADO); enquanto manda uma lista pra alguém, os outros levam "ocupada" (a janela tenta de novo sozinha); 3 pedidos esperando por pessoa e 10 no total; 3 envios ao mesmo tempo, 1 por pessoa; pedido sem resposta expira em 10 minutos.
+- Por trás: CTCP `SATIRFSERV` em privado (`ui/fserv.js`): `LISTA`, `ITENS`, `PEGA`, `NEGADO`.
+
 ### Arquivo no canal: aposentado na 0.1h
 - Coisa imprópria ficava no `satirismo.org/arq` até alguém perceber. Agora `/enviar` e arrastar arquivo pra janela do canal só explicam o `/direto`; na conversa privada, os dois mandam direto (P2P).
 - O `satirismo.org/arq` (`site/irc/arquivos.py`) só aceita **som** (mp3, ogg, opus, wav, m4a, flac; confere os primeiros bytes) até 5 MB, e só serve som: arquivo velho de outro tipo responde 410 e some na faxina. Vale até pra quem ainda usa versão velha.
@@ -187,7 +203,7 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
 - A Central do canal agora edita o assunto sem perder as cores (mostra como `\c4...`).
 
 ### Manual (F1)
-- **Ajuda → Manual do SatirIRC** (F1 ou o `?` da barra): uma wiki com índice, busca (sem acento), links entre as seções e links pra fora (`[texto](https://...)`), na voz do Satirzinho acadêmico. Tem também a página da instalação artística (o manifesto do site) e os Créditos (Zaro, satirismo.org, zaro.me, @zaro, GitHub, testadores). Cobre conversa, cores, opções, sons, ausente, zoeira, macros, aliases, arquivos (/enviar e /direto), NickServ, ChanServ, dono de canal (modos, ban, kick), HostServ, HistServ, Satirzinho, várias redes, atualizador, atalhos, todos os comandos, glossário e "quando dá pau".
+- **Ajuda → Manual do SatirIRC** (F1 ou o `?` da barra): uma wiki com índice, busca (sem acento), links entre as seções e links pra fora (`[texto](https://...)`), na voz do Satirzinho acadêmico. Tem também a página da instalação artística (o manifesto do site) e os Créditos (Zaro, satirismo.org, zaro.me, @zaro, GitHub, testadores). Cobre conversa, cores, opções, sons, ausente, zoeira, macros, aliases, arquivos (/enviar, /direto e a FServ com a MOTD), NickServ, ChanServ, dono de canal (modos, ban, kick), HostServ, HistServ, Satirzinho, várias redes, atualizador, atalhos, todos os comandos, glossário e "quando dá pau".
 - O texto mora em `ui/manual.js` (marcação simples explicada no topo do arquivo). Comando novo = uma linha lá também.
 
 ### Bobeiras
@@ -253,6 +269,8 @@ Se o `electron-builder` reclamar de "symbolic link" no winCodeSign, extraia `%LO
 - `ui/script.js`: o motor dos aliases (lê o texto do editor e troca as variáveis). Testa sozinho com `node teste/teste-script.js`.
 - `ui/personagens.js`: as falas dos personagens.
 - `ui/som.js`: modem, clipes, bipes sintetizados e os sons do usuário.
+- `ui/p2p.js`: o arquivo direto entre dois SatirIRC (WebRTC, combinação por CTCP).
+- `ui/fserv.js`: a FServ (lista, pedidos, limites); a leitura da pasta fica no `main.js`.
 - `ui/sons/`: o `modem.mp3` (gravação de William Termini, domínio público, do Wikimedia Commons) e os clipes do Satirismo cortados dos vídeos.
 
 ### Testes
@@ -276,12 +294,13 @@ SATIRIRC_ARQUIVOS=http://127.0.0.1:18099 SATIRIRC_HOST=127.0.0.1 SATIRIRC_PORTA=
 - `roteiro-idade.js`: pasta de dados vazia. Entrar sem marcar a caixa não deixa; o NÃO mostra o xingamento e não marca nada.
 - `roteiro-primeira.js`: pasta de dados vazia. Confirma os 18 na mão, confere o aviso no menu Ajuda. Fotografa as janelas da primeira vez e confere que os menus ficam por cima das janelas e que as minimizadas não cobrem a caixa de texto.
 - `roteiro-p2p-manda.js` + `roteiro-p2p-recebe.js`: rodam juntos (dois apps, pastas de dados diferentes, `SATIRIRC_RECEBIDOS=pasta` no que recebe). 3 MB direto com sha256 conferido, aviso e recusa de .exe, IP de casa fora da combinação, enxurrada de ofertas, nome invertido, bomba de compressão, intruso, CON.txt, `..\`, arquivo maior que o disco.
+- `roteiro-fserv-dono.js` + `roteiro-fserv-visita.js`: rodam juntos (dois apps, pastas de dados diferentes, `SATIRIRC_RECEBIDOS=pasta` na Visita). Antes: `node teste/montar-fserv.js <base>`, que cria `<base>/compartilhada` (com oculto, pasta de sistema, junction pra `<base>/fora`, `.escondido`, vazio, .exe e um arquivo grande) e imprime o caminho; esse caminho vai em `SATIRIRC_TESTE_FSERV_PASTA` **nos dois** apps. Desligada de fábrica, aviso com MOTD e "entendi" obrigatório, a parede do disco (`..`, junction, oculto, sistema, CON, `:`, 8 níveis...), sem conta barrado e com conta (registrando no meio) liberado, MOTD na janela de quem visita, subpasta, pedido aprovado chegando sozinho com sha256, programa com aviso dos dois lados e recusado, nada com o caminho da pasta saindo pro IRC, oferta não pedida perguntando, só quem está no canal, pedidos por pessoa, enxurrada (por pessoa e no total), "ocupada" e desligar recusando os pendentes. Reinicie o servidor falso entre rodadas (ele lembra a conta da Visita).
 - `roteiro-novato.js`: ausente com troca de apelido, registro, reconexão logada e ausente logado.
 - `roteiro-atualizar.js`: `teste/site-falso-atualizacao.py <pasta> 18777` servindo um `SatirIRC-Instalar-9.9z.exe` qualquer + `SatirIRC-novidades-9.9z.txt`, e o app com `SATIRIRC_SITE=http://127.0.0.1:18777 SATIRIRC_TIPO=win SATIRIRC_ATUALIZAR_SECO=1 SATIRIRC_ATUALIZAR_ESPERA_MS=3000`. Aviso sozinho, novidades, pular, procurar na mão, download pela trava e SHA conferido. Com `MENTIR_SHA=1` no site e `SATIRIRC_TESTE_ESPERA_ERRO=1` no app: recusa o arquivo.
 - `roteiro-atualizar-e2e.js`: o de verdade, com dois portáteis de teste (`npx electron-builder --win portable -c.directories.output=X -c.extraMetadata.versaoExibida=0.0a -c.portable.artifactName=SatirIRC-Portatil-0.0a.exe`, idem 0.0b). Roda o 0.0a com o site falso servindo o 0.0b: ele baixa, fecha, se troca e o 0.0b abre sozinho e tira a foto `atualizado-0_0b`.
 - `roteiro-bandeja.js`: servidor falso, pasta de dados vazia. O X esconde sem desconectar, avisa uma vez, recado põe a bolinha, abrir tira, a opção desliga e o Arquivo → Sair sai de verdade (com QUIT).
 - `roteiro-preso.js`: servidor falso com `FALSO_AMARRA=1`. Conta presa ao próprio apelido (always-on): o `/nick` explica em português e ensina o `/msg NickServ SET always-on false`.
-- `roteiro-opcoes-visual.js`: pasta de dados já configurada. Abre cada página de Opções em cada tema e confere que nada transborda de lado (a página Sons cortada no DOS).
+- `roteiro-opcoes-visual.js`: pasta de dados já configurada, sem servidor (`SATIRIRC_PORTA=1`). Abre cada página de Opções (FServ incluída) em cada tema e confere que nada transborda de lado (a página Sons cortada no DOS).
 - `roteiro-novidades.js`: servidor falso + `python ../site/feedback/feedback.py` local (`FB_PORTA=18921 FB_EMISSOR=irc.falso.test FB_CHAVE_JWT_ARQUIVO=chave.txt FB_CHAVE_ADMIN_ARQUIVO=admin.txt STATE_DIRECTORY=pasta`) e o app com `SATIRIRC_SITE=http://127.0.0.1:18921`. Fundo claro/escuro trocando a cor da letra, ausente inventado (guardar, ✕, voltar na hora), janela de P2P que não passou, e Feedback com print chegando com a conta verificada.
 - `../site/feedback/testar-feedback.py`: o serviço de feedback sozinho (conta verificada, anexo proibido, página só com a chave, script injetado, limite por IP).
 - `roteiro-historico.js`: servidor falso (tem `#historia` e `#historia2` com 15 mensagens velhas). Últimas 10, /me velho, CTCP velho ignorado, sem não lida, sair e voltar sem repetir, opção "nada".

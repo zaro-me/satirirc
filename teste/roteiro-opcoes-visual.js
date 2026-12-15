@@ -6,7 +6,7 @@ rodar(async () => {
   await dormir(1500);
   const problemas = [];
   for (const tema of ['claro', 'suave', 'escuro', 'mono']) {
-    for (const pag of ['conexao', 'ausente', 'sons', 'visual']) {
+    for (const pag of ['conexao', 'ausente', 'sons', 'visual', 'fserv']) {
       const [modo, paleta] = { claro: ['claro', ''], suave: ['claro', 'suave'], escuro: ['escuro', ''], mono: ['escuro', 'mono'] }[tema];
       document.body.dataset.modo = modo;
       if (paleta) document.body.dataset.paleta = paleta; else delete document.body.dataset.paleta;
@@ -16,7 +16,7 @@ rodar(async () => {
       const corpo = modalAtual().querySelector('.corpo-modal');
       const vaza = corpo.scrollWidth - corpo.clientWidth;
       if (vaza > 1) problemas.push(`${tema}/${pag}: transborda ${vaza}px`);
-      if (pag === 'sons') await T.foto(`70-sons-${tema}`);
+      if (pag === 'sons' || pag === 'fserv') await T.foto(`70-${pag}-${tema}`);
       clicar('Cancelar');
       await p;
     }

@@ -4,12 +4,12 @@
 // que está tocando e piscar a janela. Toda a lógica de IRC fica em ui/irc.js, que
 // assim também serve pra uma futura versão web/iOS (é só trocar o transporte por WebSocket).
 
-const { app, BrowserWindow, ipcMain, safeStorage, shell, powerMonitor, Notification, Menu, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, shell, powerMonitor, Notification, Menu, Tray, nativeImage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const tls = require('tls');
 const net = require('net');
-const { execFile } = require('child_process');
+const { execFile, spawnSync } = require('child_process');
 
 // Variáveis de teste: permitem apontar o app pra um servidor falso sem mexer em nada.
 const SERVIDOR = {
@@ -305,12 +305,14 @@ ipcMain.handle('cfg:ler', () => {
   const cfg = lerConfig();
   delete cfg.senhas;
   delete cfg.senhaCifrada;
+  delete cfg.fservPasta;   // a pasta da FServ só muda pelo fserv:escolher
   return cfg;
 });
 ipcMain.handle('cfg:salvar', (_e, novo) => {
   const atual = lerConfig();
   const cfg = { ...atual, ...novo };
   if (atual.senhas) cfg.senhas = atual.senhas;
+  if (atual.fservPasta) cfg.fservPasta = atual.fservPasta; else delete cfg.fservPasta;
   delete cfg.senhaCifrada;
   salvarConfig(cfg);
   return true;
@@ -502,6 +504,151 @@ ipcMain.on('p2p:descartar', (_e, h) => {
 ipcMain.on('p2p:mostrar', (_e, caminho) => {
   const p = path.resolve(String(caminho || ''));
   if (p.startsWith(path.resolve(pastaRecebidos()) + path.sep) && fs.existsSync(p)) shell.showItemInFolder(p);
+});
+
+// ---------------------------------------------------------------- FServ: a pasta que a pessoa compartilha
+// Só leitura, servida daqui direto pro computador de quem pediu (pelo P2P). Quem está do outro
+// lado manda um caminho relativo ("fotos/praia.jpg"); este pedaço garante que ele nunca saia da
+// pasta escolhida: sem "..", sem atalho (symlink/junction), sem nome curto 8.3, sem ":" (os dados
+// escondidos dentro do arquivo no NTFS), sem nome de aparelho (CON, NUL...), sem oculto nem de sistema.
+// O caminho completo da pasta fica só aqui: pra página vai o nome dela, pra fora nem isso.
+const FSERV_MAX_ITENS = 300;
+const FSERV_MAX_NIVEIS = 8;
+const ehWindows = process.platform === 'win32';
+const fservLendo = new Map();   // h -> { fd, tamanho }
+let proximoL = 1;
+const mesmoCaminho = (a, b) => (ehWindows ? a.toLowerCase() === b.toLowerCase() : a === b);
+const dentroDe = (raiz, p) => mesmoCaminho(p, raiz) || (ehWindows ? p.toLowerCase().startsWith(raiz.toLowerCase() + path.sep) : p.startsWith(raiz + path.sep));
+
+function fservRaiz() {
+  const p = lerConfig().fservPasta;
+  if (!p) return null;
+  try { const r = fs.realpathSync.native(p); if (fs.statSync(r).isDirectory()) return r; } catch { /* sumiu, pendrive fora... */ }
+  return null;
+}
+// Um pedaço do caminho que veio de fora (ou um nome da pasta que vai pra fora).
+function pedacoValido(n) {
+  return typeof n === 'string' && n.length > 0 && n.length <= 200
+    && !n.startsWith('.')                    // ".", "..", e os ocultos do Mac/Linux
+    && !/[<>:"/\\|?*\x00-\x1f\x7f​-‏‪-‮⁠-⁩﻿]/.test(n)
+    && !/^\s|[.\s]$/.test(n)                 // o Windows ignora ponto e espaço no fim: "a.txt." = "a.txt"
+    && !RESERVADO_NO_WINDOWS.test(n);
+}
+// Ocultos e de sistema: o Node não enxerga esses atributos, então pergunta pro próprio Windows.
+// O caminho vai no cwd, não no comando: nome de pasta com % ou & não vira comando nem variável.
+// Se não der pra perguntar, não lista (melhor esconder tudo do que mostrar o que era oculto).
+const escondidosCache = new Map();   // pasta -> { quando, nomes }
+function escondidosEm(pasta) {
+  if (!ehWindows) return new Set();
+  const c = escondidosCache.get(pasta);
+  if (c && Date.now() - c.quando < 30000) return c.nomes;
+  const r = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/u', '/c', 'dir /a:h /b & dir /a:s /b'], { cwd: pasta, windowsHide: true, timeout: 10000 });
+  if (r.error || r.status === null) throw new Error('não consegui conferir os arquivos ocultos');
+  const nomes = new Set(r.stdout.toString('utf16le').split(/\r?\n/).map((x) => x.trim().toLowerCase()).filter(Boolean));
+  if (escondidosCache.size > 300) escondidosCache.clear();
+  escondidosCache.set(pasta, { quando: Date.now(), nomes });
+  return nomes;
+}
+function fservResolver(rel) {
+  const raiz = fservRaiz();
+  if (!raiz) throw new Error('desligada');
+  const s = String(rel ?? '');
+  if (s.length > 1500) throw new Error('caminho inválido');
+  const pedacos = s.split('/').filter((x) => x !== '');
+  if (pedacos.length > FSERV_MAX_NIVEIS) throw new Error('caminho inválido');
+  let atual = raiz;
+  for (const n of pedacos) {
+    if (!pedacoValido(n) || escondidosEm(atual).has(n.toLowerCase())) throw new Error('caminho inválido');
+    const prox = path.join(atual, n);
+    let st;
+    try { st = fs.lstatSync(prox); } catch { throw new Error('não existe'); }
+    if (st.isSymbolicLink()) throw new Error('caminho inválido');   // symlink e junction
+    atual = prox;
+  }
+  // Segunda parede: o caminho de verdade tem que ser exatamente o que montamos (pega nome
+  // curto 8.3 tipo ARQUIV~1, atalho que escapou do lstat) e ficar dentro da pasta.
+  let real;
+  try { real = fs.realpathSync.native(atual); } catch { throw new Error('não existe'); }
+  if (!mesmoCaminho(real, atual) || !dentroDe(raiz, real)) throw new Error('caminho inválido');
+  return { raiz, alvo: real, pedacos };
+}
+
+ipcMain.handle('fserv:estado', () => {
+  const raiz = fservRaiz();
+  const guardada = lerConfig().fservPasta;
+  return { ligada: !!raiz, pasta: raiz || guardada || '', nome: raiz ? path.basename(raiz) : '', sumiu: !!guardada && !raiz };
+});
+ipcMain.handle('fserv:escolher', async () => {
+  let escolhida = process.env.SATIRIRC_ROTEIRO && process.env.SATIRIRC_TESTE_FSERV_PASTA;
+  if (!escolhida) {
+    const r = await dialog.showOpenDialog(janela, { title: 'Pasta da FServ (os outros só vão poder ler)', properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return { cancelou: true };
+    escolhida = r.filePaths[0];
+  }
+  let real;
+  try { real = fs.realpathSync.native(escolhida); if (!fs.statSync(real).isDirectory()) throw 0; } catch { return { erro: 'Essa pasta não existe.' }; }
+  if (path.parse(real).root === real) return { erro: 'Um disco inteiro, não. Cria uma pasta só pro que você quer compartilhar.' };
+  const casa = app.getPath('home'), dados = app.getPath('userData');
+  if (mesmoCaminho(real, casa) || dentroDe(real, casa)) return { erro: 'Sua pasta de usuário inteira, não (tem Documentos, Área de Trabalho, tudo). Cria uma pasta só pro que você quer compartilhar.' };
+  if (dentroDe(real, dados) || dentroDe(dados, real)) return { erro: 'Essa pasta tem os dados do SatirIRC (senha cifrada, conversas). Escolhe outra.' };
+  const cfg = lerConfig();
+  cfg.fservPasta = real;
+  salvarConfig(cfg);
+  return { ligada: true, pasta: real, nome: path.basename(real) };
+});
+ipcMain.handle('fserv:desligar', () => {
+  const cfg = lerConfig();
+  delete cfg.fservPasta;
+  salvarConfig(cfg);
+  for (const [h, l] of fservLendo) { try { fs.closeSync(l.fd); } catch {} fservLendo.delete(h); }
+  return true;
+});
+ipcMain.handle('fserv:listar', (_e, rel, maxBytes) => {
+  const { alvo, pedacos } = fservResolver(rel);
+  if (!fs.statSync(alvo).isDirectory()) throw new Error('não é pasta');
+  const esc = escondidosEm(alvo);
+  const max = Number(maxBytes) > 0 ? Number(maxBytes) : Infinity;
+  const itens = [];
+  let grandes = 0;
+  for (const d of fs.readdirSync(alvo, { withFileTypes: true })) {
+    const n = d.name;
+    if (!pedacoValido(n) || esc.has(n.toLowerCase()) || d.isSymbolicLink()) continue;
+    if (d.isDirectory()) { if (pedacos.length < FSERV_MAX_NIVEIS) itens.push({ nome: n, pasta: true }); continue; }
+    if (!d.isFile()) continue;
+    let st;
+    try { st = fs.statSync(path.join(alvo, n)); } catch { continue; }
+    if (st.size <= 0) continue;
+    if (st.size > max) { grandes++; continue; }
+    itens.push({ nome: n, tamanho: st.size });
+  }
+  itens.sort((a, b) => (a.pasta === b.pasta ? a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }) : a.pasta ? -1 : 1));
+  return { itens: itens.slice(0, FSERV_MAX_ITENS), total: itens.length, grandes };
+});
+ipcMain.handle('fserv:abrir', (_e, rel, maxBytes) => {
+  const { alvo, pedacos } = fservResolver(rel);
+  if (!pedacos.length) throw new Error('não é arquivo');
+  const st = fs.statSync(alvo);
+  if (!st.isFile() || st.size <= 0) throw new Error('não é arquivo');
+  if (Number(maxBytes) > 0 && st.size > Number(maxBytes)) throw new Error('grande demais');
+  if (fservLendo.size >= 16) throw new Error('arquivos demais abertos');
+  const h = proximoL++;
+  fservLendo.set(h, { fd: fs.openSync(alvo, 'r'), tamanho: st.size });
+  return { h, nome: path.basename(alvo), tamanho: st.size };
+});
+ipcMain.handle('fserv:ler', (_e, h, pos, n) => {
+  const l = fservLendo.get(h);
+  if (!l) throw new Error('arquivo fechado');
+  pos = Number(pos); n = Math.min(Number(n), 1024 * 1024, l.tamanho - pos);
+  if (!Number.isSafeInteger(pos) || pos < 0 || !(n > 0)) return new Uint8Array(0);
+  const buf = Buffer.alloc(n);
+  const lidos = fs.readSync(l.fd, buf, 0, n, pos);
+  return new Uint8Array(buf.buffer, buf.byteOffset, lidos);
+});
+ipcMain.on('fserv:fechar', (_e, h) => {
+  const l = fservLendo.get(h);
+  if (!l) return;
+  fservLendo.delete(h);
+  try { fs.closeSync(l.fd); } catch {}
 });
 
 // ---------------------------------------------------------------- arquivos do IRC (satirismo.org/arq)

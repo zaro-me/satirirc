@@ -57,6 +57,15 @@ contextBridge.exposeInMainWorld('ponte', {
     descartar: (h) => ipcRenderer.send('p2p:descartar', h),
     mostrar: (caminho) => ipcRenderer.send('p2p:mostrar', caminho),
   },
+  fserv: {
+    estado: () => ipcRenderer.invoke('fserv:estado'),
+    escolher: () => ipcRenderer.invoke('fserv:escolher'),
+    desligar: () => ipcRenderer.invoke('fserv:desligar'),
+    listar: (caminho, maxBytes) => ipcRenderer.invoke('fserv:listar', caminho, maxBytes),
+    abrir: (caminho, maxBytes) => ipcRenderer.invoke('fserv:abrir', caminho, maxBytes),
+    ler: (h, pos, n) => ipcRenderer.invoke('fserv:ler', h, pos, n),
+    fechar: (h) => ipcRenderer.send('fserv:fechar', h),
+  },
   conversas: {
     anotar: (rede, nome, linha) => ipcRenderer.send('conversas:anotar', rede, nome, linha),
     ler: (rede, nome, quantas) => ipcRenderer.invoke('conversas:ler', rede, nome, quantas),

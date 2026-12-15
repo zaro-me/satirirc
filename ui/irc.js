@@ -239,7 +239,7 @@
           this.capsServidor[eq < 0 ? item : item.slice(0, eq)] = eq < 0 ? true : item.slice(eq + 1);
         }
         if (continua) return;
-        const queremos = ['sasl', 'server-time', 'message-tags', 'away-notify', 'account-notify',
+        const queremos = ['sasl', 'server-time', 'message-tags', 'account-tag', 'away-notify', 'account-notify',
           'extended-join', 'multi-prefix', 'invite-notify', 'cap-notify', 'chghost',
           'draft/account-registration', 'standard-replies', 'setname', 'batch', 'draft/chathistory', 'chathistory']
           .filter((c) => c in this.capsServidor)
@@ -297,6 +297,10 @@
         else if (cmd === 'SATIRP2P' && !this.ehCanal(alvo.replace(/^[~&@%+]+/, ''))) {
           // Combinação de transferência direta (ui/p2p.js). Nunca aparece na conversa.
           return this.emitir('p2p', { de, texto: ctcp[2], tempo });
+        }
+        else if (cmd === 'SATIRFSERV' && tipo === 'privmsg' && !this.ehCanal(alvo.replace(/^[~&@%+]+/, ''))) {
+          // FServ (ui/fserv.js). A conta vem do servidor (account-tag): não dá pra fingir.
+          return this.emitir('fserv', { de, conta: (m.tags && m.tags.account) || null, texto: ctcp[2], tempo });
         }
         else if (tipo === 'privmsg') {
           if (cmd === 'VERSION') this.enviar(`NOTICE ${de} :\x01VERSION ${VERSAO}\x01`);

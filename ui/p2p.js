@@ -73,7 +73,8 @@
 
   // mandar(rede, nick, texto): manda o CTCP. evento(t): mudou alguma coisa na transferência t.
   // disco: { abrir(nome, tamanho) -> h, escrever(h, bytes), fechar(h) -> {caminho, bytes}, descartar(h) }
-  function criar({ mandar, evento, disco, ice = ICE }) {
+  // aceitarSozinho(t): oferta que a gente mesmo pediu (FServ, ui/fserv.js) entra sem perguntar.
+  function criar({ mandar, evento, disco, ice = ICE, aceitarSozinho = () => false }) {
     const lista = new Map();   // id -> transferência
     const ofertasRecentes = new Map();   // "rede nick" -> horários das últimas ofertas
 
@@ -103,6 +104,7 @@
       try { t.dc && t.dc.close(); } catch {}
       try { t.pc && t.pc.close(); } catch {}
       if (estado !== 'concluido' && t.h != null) { disco.descartar(t.h); t.h = null; }
+      if (t.arquivo && t.arquivo.fserv) t.arquivo = null;   // o da FServ é lido do disco; quem fecha é ela
       avisar(t);
       setTimeout(() => { if (lista.get(t.id) === t) lista.delete(t.id); }, GUARDAR_TERMINADA);
     }
@@ -128,8 +130,10 @@
     }
 
     // ---- quem manda
-    function oferecer(rede, nick, arquivo) {
-      const t = { id: novoId(), rede, nick, papel: 'envia', nome: nomeQueCabe(arquivo.name), tamanho: arquivo.size, arquivo, estado: 'oferecido', feitos: 0 };
+    // id: só a FServ passa, pra oferta sair com o id que quem pediu está esperando.
+    function oferecer(rede, nick, arquivo, id) {
+      if (id != null && (!ID_OK.test(id) || lista.has(id))) throw new Error('id inválido');
+      const t = { id: id || novoId(), rede, nick, papel: 'envia', nome: nomeQueCabe(arquivo.name), tamanho: arquivo.size, arquivo, estado: 'oferecido', feitos: 0 };
       lista.set(t.id, t);
       ctcp(t, `OFERTA ${t.id} ${t.tamanho} ${encodeURIComponent(t.nome)}`);
       t.timer = setTimeout(() => { if (t.estado === 'oferecido') { ctcp(t, `CANCELA ${t.id}`); fim(t, 'expirou'); } }, ESPERA_ACEITE);
@@ -257,6 +261,9 @@
         const novo = { id, rede, nick, papel: 'recebe', nome, tamanho, estado: 'oferta', feitos: 0, sdp: [] };
         lista.set(id, novo);
         novo.timer = setTimeout(() => { if (novo.estado === 'oferta') fim(novo, 'expirou'); }, ESPERA_ACEITE);
+        let sozinho = false;
+        try { sozinho = aceitarSozinho(novo); } catch {}
+        if (sozinho) return aceitar(id);
         return avisar(novo);
       }
       if (!doMesmo) return;   // ninguém mais mete o bedelho nessa transferência
@@ -281,5 +288,5 @@
     return { oferecer, aceitar, recusar, cancelar, chegou, lista, _falhar: falhar, _descomprimir: descomprimir, _limparNome: limparNome };   // _*: só pros testes
   }
 
-  global.SatirP2P = { criar };
+  global.SatirP2P = { criar, novoId, limparNome };
 })(typeof window !== 'undefined' ? window : globalThis);

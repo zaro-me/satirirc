@@ -406,8 +406,27 @@ Já teve. Foi **aposentado na 0.1h**, por decisão da diretoria. O arquivo ficav
 
 Áudio que chega por link tem botão direito: ouvir ali mesmo, ou guardar em Meus sons (aí vira «/som»).
 
-### E uma fserv de verdade?
-Está em estudo nos laboratórios do Satirzinho. A ideia: uma pasta **que você escolhe**, só de leitura, servida direto do seu computador pra quem pedir, sem nada passar pelo servidor. Se um dia sair, sai desligada de fábrica, porque o autor desaconselha deixar uma pasta aberta pra estranhos numa rede chamada Satirismo sem pensar duas vezes.
+### A FServ: a sua pasta, do seu computador
+Saiu dos laboratórios do Satirzinho e é exatamente o que a literatura prometia: **uma pasta que você escolhe**, só de leitura, servida direto do seu computador pra quem pedir. O servidor do Satirismo não guarda um byte. A pesquisa de campo (1997–2003) registra que a fserv clássica abria uma porta no seu IP pra qualquer um e confiava em script baixado de site com fundo preto. Esta não.
+
+**Pra visitar a de alguém:** «/fserv Fulano» (ou «/trigger Fulano», em homenagem póstuma), ou clique direito no apelido → **📂 FServ**. Abre uma janela de Explorer 95: dois cliques na pasta entram, «↑ Subir» volta, dois cliques no arquivo pedem. Quando o dono aprova, o arquivo chega **sozinho** pelo «/direto», sem perguntar de novo (foi você que pediu), em Downloads\SatirIRC. Programa (.exe, .bat e companhia) vem marcado, e pedir um mostra o aviso de sempre.
+
+**Pra ligar a sua:** Opções → **FServ** (ou «/fserv on»). A diretoria entrega desligada de fábrica, e o aviso de ligar só deixa passar quem marcar que leu. Depois:
+- **Quem vê:** só quem tem conta registrada (de fábrica), ou todo mundo. Dá pra exigir também que a pessoa esteja num canal junto. A conta vem do próprio servidor, então não adianta fingir.
+- **Pedidos:** de fábrica, cada um aparece na conversa privada com «[Mandar] [Recusar]». Tem a opção de mandar sozinho, que a literatura desaconselha: quem recebe um arquivo vê o seu IP público, então mandando sozinho qualquer um que veja a lista consegue o seu IP. Só olhar a lista não mostra o IP de ninguém: a lista vai pelo IRC, o arquivo vai direto.
+- **Tamanho máximo** de cada arquivo (4 GB de fábrica). O que passar disso nem aparece.
+- «/fserv off» desliga, e quem estava esperando leva um "recusado" educado.
+
+**O que nunca sai da pasta:** nada. Quem visita só manda caminho relativo, e o SatirIRC recusa «..», atalho de pasta (symlink e junction), nome curto do DOS (ARQUIV~1), o «:» dos dados escondidos do NTFS e nome de aparelho do Windows (CON, NUL, COM1). Oculto, de sistema e arquivo começando com ponto nem aparecem. E tem pasta que não vale: não dá pra compartilhar um disco inteiro, a pasta de usuário inteira nem a pasta do próprio SatirIRC. O caminho completo da sua pasta não sai do seu computador: pra quem visita, ela é só «/».
+
+**Limites contra enxurrada:** até 300 itens por pasta (de 100 em 100), 8 níveis de subpasta, 10 pedidos por minuto por pessoa (20 somando todo mundo), 3 pedidos na fila por pessoa, 3 envios ao mesmo tempo, 1 por pessoa. Quem passa do limite fica sem resposta nenhuma, que é a forma mais antiga de etiqueta do IRC.
+
+### A MOTD da FServ
+Toda FServ abre com esta mensagem, e ela não é decorativa:
+- Tudo o que aparece numa FServ está no computador de quem compartilha e é **responsabilidade dessa pessoa**. O servidor do Satirismo não guarda, não confere e não hospeda nada disso.
+- **Não é aceitável distribuir conteúdo ilícito de nenhum tipo**: pirataria, abuso de menores, imagem íntima sem consentimento, vírus, dado roubado e por aí vai. Quem for pego leva **ban imediato** do servidor.
+
+A diretoria lembra que "estava na minha FServ, mas eu não sabia" não consta na literatura como defesa.
 `);
 
   // ====================================================================== Contas e serviços
@@ -755,6 +774,8 @@ No Mac, Cmd vale como Ctrl.
 |---|---|
 | «/enviar» (ou «/arquivo», «/upload») | na conversa privada, o mesmo que o «/direto» (no canal foi aposentado) |
 | «/direto [apelido]» (ou «/dcc») | direto pro computador da pessoa |
+| «/fserv apelido» (ou «/trigger apelido») | abre a [[arquivos|FServ]] da pessoa: navegar e pedir arquivo |
+| «/fserv on» · «/fserv off» · «/fserv» | liga, desliga ou mostra a sua FServ |
 
 ### Script e programa
 | Comando | Faz |
@@ -795,7 +816,7 @@ Comando que não está aqui vai direto pro servidor («/motd», «/lusers», «/
 | **TLS** | a criptografia da conexão (porta 6697) |
 | **always-on** | ficar online mesmo desconectado |
 | **alias** | comando seu, no editor de script |
-| **fserv** | servidor de arquivos de mIRC; peça de museu |
+| **fserv** | servidor de arquivos de mIRC; voltou como [[arquivos|FServ]], sem os vírus |
 | **lurker** | quem lê tudo e nunca fala. Provavelmente você |
 `);
 

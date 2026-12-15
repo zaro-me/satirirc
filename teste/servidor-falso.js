@@ -154,7 +154,7 @@ net.createServer((sock) => {
       case 'CAP':
         if (params[0] === 'LS') {
           cli.capNeg = true;
-          cli.enviar(`:${SRV} CAP * LS * :account-notify away-notify cap-notify chghost draft/account-registration=before-connect extended-join`);
+          cli.enviar(`:${SRV} CAP * LS * :account-notify account-tag away-notify cap-notify chghost draft/account-registration=before-connect extended-join`);
           cli.enviar(`:${SRV} CAP * LS :batch draft/chathistory invite-notify message-tags multi-prefix sasl=PLAIN server-time setname standard-replies`);
         } else if (params[0] === 'REQ') {
           for (const c of params[1].split(' ')) cli.caps.add(c);
@@ -256,7 +256,8 @@ net.createServer((sock) => {
         } else {
           const o = [...clientes].find((c) => c.registrado && min(c.nick) === min(alvo));
           if (!o) { num('401', alvo, ':Esse apelido não existe'); break; }
-          enviarCom(o, `:${prefixoDe(cli)} ${cmd} ${o.nick} :${texto}`);
+          // account-tag: quem tem conta vai marcado (a FServ usa pra "só quem tem conta").
+          enviarCom(o, `${cli.conta && o.caps.has('account-tag') ? `@account=${cli.conta} ` : ''}:${prefixoDe(cli)} ${cmd} ${o.nick} :${texto}`);
           if (o.away && cmd === 'PRIVMSG') num('301', o.nick, ':' + o.away);
         }
         break;

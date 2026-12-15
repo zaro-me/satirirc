@@ -798,7 +798,7 @@
         const cancelar = bt('Cancelar', () => P2P.cancelar(t.id));
         div.append(el('span', { class: 'estrelas', text: '⇄' }), ' ');
         if (t.papel === 'recebe') {
-          const perigo = /\.(exe|msi|msix|msp|appx|appxbundle|bat|cmd|com|scr|pif|cpl|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|jar|lnk|url|scf|reg|hta|chm|iso|img|vhd|vhdx|docm|xlsm|pptm|dmg|pkg|app|command|sh|apk)$/i.test(t.nome);
+          const perigo = EXT_PROGRAMA.test(t.nome);
           if (t.estado === 'oferta') div.append(nickEl(t.nick), ` quer te mandar ${nome} direto, de computador pra computador. `,
             perigo ? el('b', { text: 'É um programa: só abre se confiar muito. ' }) : '', bt('Aceitar', () => P2P.aceitar(t.id)), ' ', bt('Recusar', () => P2P.recusar(t.id)));
           else if (t.estado === 'conectando') div.append(`Conectando direto com ${t.nick} pra receber ${nome}... `, cancelar);
@@ -814,6 +814,22 @@
           else div.append(`${nome} pra ${t.nick}: ${fimDaTransferencia(t)} `);
         }
         div.dataset.transfer = t.id;
+        break;
+      }
+      case 'fserv': {
+        // Alguém pediu um arquivo da sua FServ (ui/fserv.js).
+        const p = item.p;
+        const nome = `"${p.nome}" (${tamBonito(p.tamanho)})`;
+        const bt = (txt, fn) => el('button', { type: 'button', class: 'bt95 bt-mini', text: txt, onclick: fn });
+        div.append(el('span', { class: 'estrelas', text: '📂' }), ' ');
+        if (p.estado === 'pedido') div.append(nickEl(p.nick), ` pediu ${nome} da sua FServ. `, EXT_PROGRAMA.test(p.nome) ? el('b', { text: 'É um programa. ' }) : '',
+          bt('Mandar', () => FSERV.aprovar(p.id)), ' ', bt('Recusar', () => FSERV.recusar(p.id)));
+        else if (p.estado === 'fila') div.append(`${nome} pra ${p.nick}: aprovado, esperando a vez (até 3 envios ao mesmo tempo, 1 por pessoa). `, bt('Desistir', () => FSERV.recusar(p.id)));
+        else if (p.estado === 'enviando') div.append(`${nome} da sua FServ saindo pra ${p.nick}.`);
+        else if (p.estado === 'recusado') div.append(`${nome}: pedido de ${p.nick} recusado.`);
+        else if (p.estado === 'expirou') div.append(`${nome}: o pedido de ${p.nick} expirou (10 min sem resposta).`);
+        else div.append(`${nome} da sua FServ pra ${p.nick}: ${p.resultado === 'concluido' ? 'entregue.' : `não foi (${p.resultado || 'parou'}).`}`);
+        div.dataset.fserv = p.id;
         break;
       }
       case 'oferta-som': {
@@ -1212,6 +1228,7 @@
         ['Conectar no SATIRISMO.ORG', () => conectarRede('satirismo', { manual: true }), { se: () => !redes.get('satirismo')?.irc.conectado }],
         ['Outras redes / servidores...', () => dialogoServidores()],
         ['Mandar arquivo direto (P2P)...', () => escolherArquivo(bufferFoco()), { se: () => bufferFoco()?.tipo === 'pv' }],
+        ['FServ: compartilhar uma pasta...', () => dialogoOpcoes('fserv'), { se: () => !!FSERV }],
         '-',
         ['Desconectar desta rede', () => desconectarRede(redeFoco()), { se: () => !!redeFoco()?.irc.conectado }],
         ['Reconectar esta rede', () => reconectar(redeFoco()), { se: () => !!redeFoco() }],
@@ -1731,6 +1748,7 @@
     });
 
     irc.on('p2p', (e) => { if (P2P && !velho(e.tempo)) P2P.chegou(r.id, e.de, e.texto); });
+    irc.on('fserv', (e) => { if (FSERV && !velho(e.tempo)) FSERV.chegou(r.id, e.de, e.conta, e.texto); });
 
     irc.on('som', async (e) => {
       const b = e.canal ? buffer(r, e.canal, 'canal') : buffer(r, e.proprio ? e.alvo : e.de, 'pv');
@@ -2653,7 +2671,7 @@
   async function dialogoOpcoes(categoria = 'conexao') {
     await listarMeusSons();
     if (!fundoMeu) await carregarFundoMeu();
-    const CATS = [['conexao', 'Conexão'], ['ausente', 'Ausente'], ['sons', 'Sons'], ['visual', 'Aparência']];
+    const CATS = [['conexao', 'Conexão'], ['ausente', 'Ausente'], ['sons', 'Sons'], ['visual', 'Aparência'], ...(FSERV ? [['fserv', 'FServ']] : [])];
     const paginas = {
       conexao: el('div', {},
         el('fieldset', {}, el('legend', { text: 'Quem é você' }),
@@ -2668,6 +2686,7 @@
         check('anunciar', 'Avisar nos canais quando sair e voltar', cfg.anunciarAusencia)),
       sons: paginaSons(),
       visual: paginaAparencia(),
+      ...(FSERV ? { fserv: paginaFserv() } : {}),
     };
     paginas.visual.append(
         el('fieldset', {}, el('legend', { text: 'Mostrar' }),
@@ -2717,6 +2736,7 @@
       minhaCor: v.minhaCor === '' || v.minhaCor === undefined ? null : Number(v.minhaCor), meuFundo: v.meuFundo === '' || v.meuFundo === undefined ? null : Number(v.meuFundo), meuNegrito: !!v.meuNegrito,
       esconderArvore: !v.verArvore, esconderAbas: !v.verAbas, esconderNicks: !v.verNicks, autoOrganizar: v.autoOrganizar, abrirPvSozinho: v.abrirPv, salvarPvs: v.salvarPvs,
       historicoCanal: Math.min(100, Math.max(0, Number(v.historicoCanal) || 0)),
+      ...('fservQuem' in v ? { fservQuem: v.fservQuem === 'todos' ? 'todos' : 'conta', fservCanal: !!v.fservCanal, fservSozinho: !!v.fservSozinho, fservMaxGB: Math.min(4096, Math.max(0.01, Number(v.fservMaxGB) || 4)) } : {}),
       ...('bandeja' in v ? { fecharPraBandeja: v.bandeja } : {}),
       fundoJanelas: FUNDOS[v.fundoJanelas] ? v.fundoJanelas : '', fundoVeu: v.fundoVeu,
     });
@@ -3273,6 +3293,7 @@
     ['/som nome [texto]', 'toca um som pra todo mundo que tem o mesmo (ex.: /som legal-demais)'],
     ['/semsom  /comsom', 'desliga/liga os /som no canal pra todo mundo (modo +C, precisa ser @)'],
     ['/direto apelido', 'manda um arquivo direto pro computador da pessoa (sem limite de tamanho, não passa pelo servidor; ela precisa aceitar). Ou arrasta o arquivo na conversa privada'],
+    ['/fserv apelido', 'abre a pasta que a pessoa compartilha (FServ) pra navegar e pedir arquivo. /fserv on · /fserv off liga e desliga a sua'],
     ['/arco texto', 'texto colorido'],
     ['/dado · /moeda · /8ball pergunta', 'sorte e azar'],
     ['/whois apelido', 'quem é a pessoa'],
@@ -3580,6 +3601,7 @@
     const itens = [
       ['✉ Conversa privada', () => abrirPv(r, nick)],
       ['🔎 Quem é (whois)', () => r.irc.whois(nick)],
+      ...(FSERV ? [['📂 FServ (pasta compartilhada)', () => abrirFserv(r, nick)]] : []),
       ['🐟 Slap', () => b.tipo !== 'status' && r.irc.acao(b.nome, M.slap(nick))],
       ['🔥 Zoar', () => b.tipo !== 'status' && r.irc.mensagem(b.nome, M.zoar(nick))],
     ];
@@ -3638,6 +3660,7 @@
     },
     evento: (t) => mostrarTransferencia(t),
     disco: P.direto,
+    aceitarSozinho: (t) => !!FSERV && FSERV.foiPedido(t),   // o que a gente pediu na FServ de alguém
   }) : null;
 
   function fimDaTransferencia(t) {
@@ -3650,13 +3673,14 @@
   function mostrarTransferencia(t) {
     const r = redes.get(t.rede);
     if (!r) return;
+    if (FSERV) FSERV.p2pMudou(t);
     let item = transferencias.get(t.id);
     if (!item) {
       const b = buffer(r, t.nick, 'pv');
       linha(b, { tipo: 'transfer', t });
       item = b.linhas[b.linhas.length - 1];
       transferencias.set(t.id, item);
-      if (t.papel === 'recebe') {
+      if (t.papel === 'recebe' && !t.daFserv) {
         if (cfg.abrirPvSozinho !== false && !janelas.has(b.chave)) abrir(b.chave, { semFoco: true });
         if (deveBipar(r, b, { pv: true })) SOM.bip(cfg.somBip);
         if (P) P.chamarAtencao(`${t.nick} quer te mandar um arquivo`, `${t.nome} (${tamBonito(t.tamanho)})`);
@@ -3782,6 +3806,251 @@
     return b;
   }
 
+
+  // ---------------------------------------------------------------- FServ (ui/fserv.js)
+  // Uma pasta, só leitura, servida deste computador. A lista vai pelo IRC; o arquivo, pelo P2P,
+  // depois que o dono aprova. Desligada de fábrica. Só responde na rede do Satirismo.
+  const MOTD_FSERV = [
+    'Tudo o que aparece numa FServ está no computador de quem compartilha e é responsabilidade dessa pessoa. O servidor do Satirismo não guarda, não confere e não hospeda nada disso.',
+    'Não é aceitável distribuir conteúdo ilícito de nenhum tipo: pirataria, abuso de menores, imagem íntima sem consentimento, vírus, dado roubado e por aí vai. Quem for pego leva ban imediato do servidor.',
+  ];
+  const motdFserv = () => el('div', { class: 'motd-fserv' }, el('b', { text: 'MOTD da FServ' }), ...MOTD_FSERV.map((t) => el('p', { text: t })));
+  const EXT_PROGRAMA = /\.(exe|msi|msix|msp|appx|appxbundle|bat|cmd|com|scr|pif|cpl|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|jar|lnk|url|scf|reg|hta|chm|iso|img|vhd|vhdx|docm|xlsm|pptm|dmg|pkg|app|command|sh|apk)$/i;
+  const MOTIVOS_FSERV = {
+    desligada: (n) => `${n} não está com a FServ ligada.`,
+    conta: (n) => `A FServ de ${n} só abre pra quem tem conta registrada. Registre o seu apelido (Comandos → Registrar meu apelido) e tente de novo.`,
+    canal: (n) => `A FServ de ${n} só abre pra quem está num canal junto.`,
+    limite: (n) => `Pedidos demais pra FServ de ${n} (ou o arquivo passou do tamanho que ${n} libera). Espera um pouco.`,
+    ocupada: (n) => `A FServ de ${n} está mandando uma lista pra outra pessoa. Tenta de novo em alguns segundos.`,
+    naoexiste: () => 'Isso não existe mais na FServ (ou nunca existiu).',
+    semresposta: (n) => `${n} não respondeu. Pode não usar SatirIRC, ter desconectado, ou você passou do limite de pedidos por minuto.`,
+    recusou: (n) => `${n} recusou.`,
+    expirou: (n) => `${n} não respondeu o pedido em 10 minutos.`,
+  };
+  const motivoFserv = (m, nick) => (MOTIVOS_FSERV[m] || MOTIVOS_FSERV.naoexiste)(nick);
+  const fservMaxBytes = () => Math.round((Number(cfg.fservMaxGB) > 0 ? Number(cfg.fservMaxGB) : 4) * 1024 ** 3);
+  let fservEstado = { ligada: false, pasta: '', nome: '' };
+  const infoFserv = (texto) => { const r = redes.get('satirismo'); if (r) info(statusDe(r), texto); else aviso(texto, 'info', 7000); };
+  const pedidosFserv = new Map();   // id -> item da linha
+
+  const FSERV = (window.SatirFServ && P2P && P && P.fserv) ? window.SatirFServ.criar({
+    mandar: (redeId, nick, texto) => {
+      const r = redes.get(redeId);
+      if (r && r.irc.registrado) r.irc.enfileirar(() => r.irc.enviar(`PRIVMSG ${nick} :\x01SATIRFSERV ${texto}\x01`));
+    },
+    evento: (tipo, d) => (tipo === 'pedido' ? mostrarPedidoFserv(d) : negadoFserv(d)),
+    disco: P.fserv,
+    p2p: P2P,
+    regras: (redeId, nick, conta) => {
+      const r = redes.get(redeId);
+      if (!r || redeId !== 'satirismo' || !fservEstado.ligada) return 'desligada';
+      if (cfg.fservQuem !== 'todos' && !conta) return 'conta';
+      if (cfg.fservCanal && ![...r.irc.canais.values()].some((c) => c.nicks.has(minusculo(nick)))) return 'canal';
+      return '';
+    },
+    opcoes: () => ({ sozinho: !!cfg.fservSozinho, maxBytes: fservMaxBytes() }),
+    limparNome: window.SatirP2P.limparNome,
+    novoId: window.SatirP2P.novoId,
+  }) : null;
+
+  // Quem compartilha: a linha do pedido, na conversa privada com quem pediu.
+  function mostrarPedidoFserv(p) {
+    const r = redes.get(p.rede);
+    if (!r || p.estado === 'abrindo') return;
+    let item = pedidosFserv.get(p.id);
+    if (!item) {
+      const b = buffer(r, p.nick, 'pv');
+      linha(b, { tipo: 'fserv', p });
+      item = b.linhas[b.linhas.length - 1];
+      pedidosFserv.set(p.id, item);
+      if (p.estado === 'pedido') {
+        if (cfg.abrirPvSozinho !== false && !janelas.has(b.chave)) abrir(b.chave, { semFoco: true });
+        if (deveBipar(r, b, { pv: true })) SOM.bip(cfg.somBip);
+        if (P) P.chamarAtencao(`${p.nick} pediu um arquivo da sua FServ`, `${p.nome} (${tamBonito(p.tamanho)})`);
+      }
+    }
+    for (const velha of document.querySelectorAll(`.linha[data-fserv="${p.id}"]`)) velha.replaceWith(desenharLinha(item));
+  }
+  // Quem pediu: o dono não mandou.
+  function negadoFserv(e) {
+    const r = redes.get(e.rede);
+    if (!r) return;
+    info(buffer(r, e.nick, 'pv'), `"${e.nome}" da FServ de ${e.nick} não vem: ${motivoFserv(e.motivo, e.nick)}`, 'erro');
+  }
+
+  async function lerEstadoFserv() {
+    if (!P || !P.fserv) return;
+    try { fservEstado = await P.fserv.estado(); } catch { return; }
+    if (fservEstado.sumiu) aviso('A pasta da sua FServ sumiu (pendrive fora? apagou?). Ela fica desligada até você escolher outra: Opções → FServ.', 'erro', 9000);
+  }
+
+  // Ligar: aviso claro primeiro, depois escolhe a pasta.
+  async function ligarFserv() {
+    if (!FSERV) return aviso('FServ só funciona no app.', 'erro');
+    const res = await modal({
+      titulo: 'Ligar a FServ',
+      classe: 'aviso-fserv',
+      porCima: modalAberto > 0,
+      corpo: el('div', {},
+        el('p', {}, 'Você vai escolher ', el('b', { text: 'uma pasta' }), ' deste computador pra compartilhar. Quem você liberar vai poder ',
+          el('b', { text: 'ver o nome de tudo' }), ' que estiver nela (e nas subpastas) e pedir os arquivos.'),
+        el('ul', {},
+          el('li', { text: 'Só leitura: ninguém apaga, troca nem manda nada pra sua pasta.' }),
+          el('li', { text: 'Não põe nada pessoal ali. Ocultos, de sistema e atalhos ficam de fora, mas o resto aparece.' }),
+          el('li', { text: 'Os nomes passam pelo IRC na hora; o servidor do Satirismo não guarda. O arquivo vai direto do seu computador pro da pessoa.' }),
+          el('li', { text: 'Quando um arquivo vai, a pessoa vê o seu IP público (é assim que conexão direta funciona). Por isso, de fábrica, você aprova cada pedido.' })),
+        motdFserv(),
+        check('entendi', 'Li, entendi, e o que eu puser lá é responsabilidade minha', false)),
+      botoes: [{ texto: 'Escolher a pasta...', valor: 'ok', primario: true }, { texto: 'Cancelar', valor: 'cancelar' }],
+      validar: async (_b, c, erro) => { if (!c.entendi) { erro('Marca que leu e entendeu.'); return false; } return true; },
+    });
+    if (res.botao !== 'ok') return false;
+    const r = await P.fserv.escolher();
+    if (r.cancelou) return false;
+    if (r.erro) { aviso(r.erro, 'erro', 9000); return false; }
+    fservEstado = r;
+    infoFserv(`FServ ligada: a pasta "${r.nome}" está compartilhada (só leitura). ${MOTD_FSERV[1]} Pra desligar: /fserv off.`);
+    return true;
+  }
+  async function desligarFserv() {
+    if (!P || !P.fserv) return;
+    await P.fserv.desligar();
+    if (FSERV) FSERV.desligou();
+    fservEstado = { ligada: false, pasta: '', nome: '' };
+    infoFserv('FServ desligada. Ninguém mais vê a sua pasta.');
+  }
+
+  // Quem visita: a janela de navegar na pasta dos outros.
+  const janelasFserv = new Map();
+  function abrirFserv(r, nick) {
+    if (!FSERV) return aviso('FServ só funciona no app.', 'erro');
+    if (!r || !r.irc.registrado) return aviso('Conecta primeiro.', 'erro');
+    if (minusculo(nick) === minusculo(r.irc.nick)) return dialogoOpcoes('fserv');
+    const chave = r.id + ' ' + minusculo(nick);
+    if (janelasFserv.has(chave)) return;
+    let caminho = '', pagina = 1, paginas = 1, sel = null, ocupado = false;
+    const corpoTabela = el('tbody');
+    const onde = el('span', { class: 'fserv-onde', text: '/' });
+    const situacao = el('div', { class: 'aviso-lista' });
+    const btSubir = el('button', { type: 'button', class: 'bt95', text: '↑ Subir', onclick: () => ir(caminho.split('/').slice(0, -1).join('/')) });
+    const btAtualizar = el('button', { type: 'button', class: 'bt95', text: 'Atualizar', onclick: () => ir(caminho, pagina) });
+    const btAnt = el('button', { type: 'button', class: 'bt95', text: '◀', title: 'Página anterior', onclick: () => ir(caminho, pagina - 1) });
+    const btProx = el('button', { type: 'button', class: 'bt95', text: '▶', title: 'Próxima página', onclick: () => ir(caminho, pagina + 1) });
+    const btPedir = el('button', { type: 'button', class: 'bt95', text: '⬇ Pedir', onclick: () => sel && (sel.pasta ? ir(junto(sel.nome)) : pedir(sel)) });
+    const junto = (n) => (caminho ? caminho + '/' + n : n);
+    const acertarBotoes = () => {
+      btSubir.disabled = ocupado || !caminho;
+      btAnt.disabled = ocupado || pagina <= 1;
+      btProx.disabled = ocupado || pagina >= paginas;
+      btAtualizar.disabled = ocupado;
+      btPedir.disabled = ocupado || !sel;
+      btPedir.textContent = sel && sel.pasta ? '📂 Abrir' : '⬇ Pedir';
+    };
+
+    async function ir(novo, pag = 1) {
+      if (ocupado) return;
+      ocupado = true;
+      sel = null;
+      acertarBotoes();
+      situacao.textContent = `Pedindo a lista pra ${nick}...`;
+      try {
+        // "ocupada": está mandando lista pra outra pessoa. Espera um tiquinho e tenta de novo, sozinho.
+        let res;
+        for (let vez = 1; ; vez++) {
+          try { res = await FSERV.pedirLista(r.id, nick, novo, Math.max(1, pag)); break; }
+          catch (e) { if (e.message !== 'ocupada' || vez >= 3) throw e; situacao.textContent = `A FServ de ${nick} está atendendo outra pessoa; tentando de novo...`; await new Promise((ok) => setTimeout(ok, 2500 * vez)); }
+        }
+        caminho = novo;
+        pagina = res.pagina;
+        paginas = res.paginas;
+        onde.textContent = '/' + caminho;
+        const extra = [res.paginas > 1 ? `página ${res.pagina} de ${res.paginas}` : '', res.grandes ? `${res.grandes} acima do tamanho que ${nick} libera, escondidos` : ''].filter(Boolean).join('; ');
+        situacao.textContent = `${res.total} ${res.total === 1 ? 'item' : 'itens'}${extra ? ` (${extra})` : ''}. Dois cliques: pasta abre, arquivo é pedido.`;
+        desenhar(res.itens);
+      } catch (e) {
+        situacao.textContent = motivoFserv(e.message, nick);
+      } finally {
+        ocupado = false;
+        acertarBotoes();
+      }
+    }
+    function desenhar(itens) {
+      if (!itens.length) {
+        corpoTabela.replaceChildren(el('tr', {}, el('td', { colspan: '2', class: 'vazio', text: 'Pasta vazia.' })));
+        return;
+      }
+      corpoTabela.replaceChildren(...itens.map((it) => {
+        const programa = !it.pasta && EXT_PROGRAMA.test(it.nome);
+        const tr = el('tr', {
+          class: it.pasta ? 'pasta' : '',
+          title: it.pasta ? 'Dois cliques pra abrir' : 'Dois cliques pra pedir',
+          onclick: () => { sel = it; for (const x of corpoTabela.children) x.classList.toggle('selecionada', x === tr); acertarBotoes(); },
+          ondblclick: () => (it.pasta ? ir(junto(it.nome)) : pedir(it)),
+        }, el('td', {}, it.pasta ? '📁 ' : programa ? '⚠ ' : '📄 ', it.nome, programa ? el('b', { text: ' (programa)' }) : ''),
+        el('td', { class: 'num', text: it.pasta ? '' : tamBonito(it.tamanho) }));
+        return tr;
+      }));
+    }
+    async function pedir(it) {
+      if (EXT_PROGRAMA.test(it.nome)) {
+        const c = await modal({
+          titulo: 'É um programa', porCima: true,
+          corpo: el('p', {}, `"${it.nome}" é um programa (ou abre como um). `, el('b', { text: 'Só abre se confiar muito em ' + nick + '.' }), ' O Windows ainda vai perguntar antes de rodar.'),
+          botoes: [{ texto: 'Pedir mesmo assim', valor: 'ok' }, { texto: 'Cancelar', valor: 'cancelar', primario: true }],
+        });
+        if (c.botao !== 'ok') return;
+      }
+      FSERV.pedirArquivo(r.id, nick, junto(it.nome), it);
+      info(buffer(r, nick, 'pv'), `Você pediu "${it.nome}" (${tamBonito(it.tamanho)}) da FServ de ${nick}. Quando ${nick} aprovar, chega sozinho, direto (Downloads/SatirIRC).`);
+      situacao.textContent = `Pedido mandado: "${it.nome}". Acompanhe na conversa privada com ${nick}.`;
+    }
+
+    janelasFserv.set(chave, true);
+    acertarBotoes();
+    modal({
+      titulo: `FServ de ${nick}`,
+      classe: 'explorador fserv',
+      corpo: el('div', {},
+        motdFserv(),
+        el('div', { class: 'linha-filtro' }, btSubir, el('span', { text: 'Pasta:' }), onde, el('span', { class: 'espaco' }), btAnt, btProx, btAtualizar, btPedir),
+        situacao,
+        el('div', { class: 'rolagem afundado' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', { text: 'Nome' }), el('th', { text: 'Tamanho' }))), corpoTabela))),
+      botoes: [{ texto: 'Fechar', valor: 'fechar', primario: true }],
+      cancelar: 'fechar',
+      aoAbrir: () => ir(''),
+    }).then(() => janelasFserv.delete(chave));
+  }
+
+  // A página "FServ" das Opções.
+  function paginaFserv() {
+    const situacao = el('p', { class: 'situacao-fserv' });
+    const botoes = el('div', { class: 'linha-filtro' });
+    const desenhar = () => {
+      situacao.replaceChildren(fservEstado.ligada
+        ? el('span', {}, el('b', { text: 'Ligada. ' }), 'Pasta: ', el('code', { text: fservEstado.pasta }), '. Pra quem visita, aparece só como "/".')
+        : el('span', {}, el('b', { text: 'Desligada.' }), ' Ninguém vê nada deste computador.'));
+      botoes.replaceChildren(
+        el('button', { type: 'button', class: 'bt95', text: fservEstado.ligada ? 'Trocar a pasta...' : 'Ligar e escolher a pasta...', onclick: async () => { await ligarFserv(); desenhar(); } }),
+        fservEstado.ligada ? el('button', { type: 'button', class: 'bt95', text: 'Desligar', onclick: async () => { await desligarFserv(); desenhar(); } }) : '');
+    };
+    desenhar();
+    return el('div', {},
+      el('fieldset', {}, el('legend', { text: 'Compartilhar uma pasta (FServ)' }), situacao, botoes,
+        el('p', { class: 'dica', text: 'Os outros abrem com /fserv seuapelido (ou clique direito no seu apelido → FServ). O arquivo vai direto daqui, sem passar pelo servidor.' })),
+      el('fieldset', {}, el('legend', { text: 'Quem pode ver' }),
+        el('label', { class: 'campo' }, el('span', { text: 'Ver a lista e pedir:' }),
+          el('select', { name: 'fservQuem' }, ...[['conta', 'só quem tem conta registrada'], ['todos', 'todo mundo']]
+            .map(([v, t]) => el('option', { value: v, text: t, selected: (cfg.fservQuem || 'conta') === v })))),
+        check('fservCanal', 'E só quem estiver num canal junto comigo', cfg.fservCanal)),
+      el('fieldset', {}, el('legend', { text: 'Pedidos' }),
+        check('fservSozinho', 'Mandar sozinho, sem eu aprovar cada pedido', cfg.fservSozinho),
+        el('p', { class: 'dica', text: 'Cuidado: quem recebe um arquivo vê o seu IP público. Mandando sozinho, qualquer um que puder ver a lista consegue o seu IP pedindo um arquivo.' }),
+        el('label', { class: 'campo' }, el('span', { text: 'Tamanho máximo de cada arquivo (GB):' }),
+          el('input', { type: 'number', name: 'fservMaxGB', min: '0.01', max: '4096', step: 'any', value: String(Number(cfg.fservMaxGB) > 0 ? cfg.fservMaxGB : 4) })),
+        el('p', { class: 'dica', text: 'Limites fixos: 300 itens por pasta, 8 níveis de subpasta, 3 pedidos na fila por pessoa, 3 envios ao mesmo tempo (1 por pessoa).' })),
+      motdFserv());
+  }
+
   const COMANDOS = {
     join: (a) => { const r = redeAtual(); if (!a[0]) return info(alvoAtual(), 'Uso: /join #canal'); const c = a[0].startsWith('#') ? a[0] : '#' + a[0]; r.entrarAbrindo.add(minusculo(c)); r.irc.entrar(c, a[1]); },
     part: (a, resto) => { const b = alvoAtual(); const canal = a[0] && a[0].startsWith('#') ? a[0] : b && b.nome; const motivo = a[0] && a[0].startsWith('#') ? a.slice(1).join(' ') : resto; if (!canal || !redeAtual().irc.ehCanal(canal)) return info(b, 'Você não está num canal.'); redeAtual().irc.sairCanal(canal, motivo || M.saida()); },
@@ -3837,6 +4106,17 @@
       if (!b || b.tipo !== 'pv') return info(b, 'Uso: /direto apelido (ou dentro da conversa privada com a pessoa).');
       escolherArquivo(b);
     },
+    // /fserv: a sua (on/off/estado) ou a dos outros (/fserv apelido). /trigger, de homenagem ao mIRC.
+    fserv: async (a) => {
+      const x = minusculo(a[0] || '');
+      if (['on', 'ligar', 'liga'].includes(x)) return ligarFserv();
+      if (['off', 'desligar', 'desliga'].includes(x)) return desligarFserv();
+      if (x) return abrirFserv(redeAtual(), a[0]);
+      return info(alvoAtual(), fservEstado.ligada
+        ? `Sua FServ está ligada (pasta "${fservEstado.nome}"). /fserv off desliga; Opções → FServ muda quem vê. Pra ver a dos outros: /fserv apelido.`
+        : 'Sua FServ está desligada. /fserv on liga (escolhe uma pasta). Pra ver a dos outros: /fserv apelido.');
+    },
+    trigger: (a) => (a[0] ? abrirFserv(redeAtual(), a[0]) : info(alvoAtual(), 'Uso: /trigger apelido (abre a FServ da pessoa)')),
     slap: async (a) => { const b = conversaAtual(); if (!b) return; const quem = a[0] || await escolherAlvo('Slap!', 'bater'); if (quem) b.rede.irc.acao(b.nome, M.slap(quem)); },
     zoar: async (a) => { const b = conversaAtual(); if (!b) return; const quem = a[0] || await escolherAlvo('Zoar', 'botar fogo'); if (quem) b.rede.irc.mensagem(b.nome, M.zoar(quem)); },
     arco: (_a, resto) => { const b = conversaAtual(); if (b && resto) b.rede.irc.mensagem(b.nome, M.arcoIris(resto)); },
@@ -4364,6 +4644,7 @@
     cfg = await armazenamento.ler();
     await primeiroFuso; // antes da primeira linha com [hora]
     await migrarConfig();
+    await lerEstadoFserv();
     aplicarModo(cfg.modo || 'claro');
     aplicarAparencia();
     if (cfg.fundoJanelas === 'meu') await carregarFundoMeu();
@@ -4432,7 +4713,7 @@
     ficarAusente, voltar, ausencia, M, PERS, dialogoMacros, editorScript, meuScript, abrirManual, dialogoTopico, dialogoPersonagens,
  dialogoOpcoes, dialogoServidores, centralDoCanal,
     alternarModo, rodarMacro, statusDe, acharBuffer, bufferFoco, conectarRede,
-    popupAscii, deveBipar, personagens, SOM, P2P, enviarArquivo, buffer, mostrarAvisoDeIdade, procurarAtualizacao, abrirFeedback, popupFalhaP2P, popupAusente,
+    popupAscii, deveBipar, personagens, SOM, P2P, FSERV, abrirFserv, ligarFserv, desligarFserv, fservEstado: () => fservEstado, enviarArquivo, buffer, mostrarAvisoDeIdade, procurarAtualizacao, abrirFeedback, popupFalhaP2P, popupAusente,
   };
 
   iniciar();
