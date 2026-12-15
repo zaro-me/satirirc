@@ -1,0 +1,807 @@
+// SatirIRC: o Manual (Ajuda → Manual, ou F1). Escrito pelo Satirzinho, na qualidade de acadêmico.
+//
+// Cada seção é { id, grupo, titulo, texto }. O texto tem um formato de marcação simples, que o app.js desenha:
+//   ## Título        ### Subtítulo        > epígrafe        - item de lista
+//   «código»         **negrito**          *itálico*         [[id-da-seção|texto do link]]
+//   [^1] nota        [^1]: texto da nota (vai pro rodapé da seção)
+//   | a | b |        tabela (a primeira linha é o cabeçalho)
+//   <<<  ...  >>>    bloco de código (as linhas ficam como estão)
+//   {{cores}}        a tabela das cores do mIRC, desenhada de verdade
+//
+// Sempre String.raw: a barra de \c4 tem que chegar inteira.
+'use strict';
+
+(function (global) {
+  const S = [];
+  const secao = (id, grupo, titulo, texto) => S.push({ id, grupo, titulo, texto });
+
+  // ====================================================================== Introdução
+
+  secao('prefacio', 'Introdução', 'Prefácio', String.raw`
+> "O IRC não morreu. Ele apenas foi esquecido pelos fracos."
+> (Satirzinho, *Tratado da Conversa em Tempo Real*, 3ª ed., revista e piorada)
+
+Caríssimo leitor, caríssima leitora, caríssime leitore,
+
+O presente documento constitui a obra de referência definitiva sobre o **SatirIRC**, o cliente de IRC oficial do SATIRISMO.ORG, e, por extensão inevitável, sobre a arte milenar de conversar com desconhecidos através de uma caixa de texto. Trata-se de um trabalho de fôlego, fruto de anos de observação participante em canais de bate-papo[^1], e cuja leitura integral é recomendada, embora estatisticamente improvável.
+
+O manual está organizado em grupos, à esquerda. Quem tem pressa pode usar a caixa de busca lá em cima: ela procura em todas as seções ao mesmo tempo. Quem tem muita pressa pode ir direto em [[atalhos|Atalhos de teclado]] e [[comandos|Todos os comandos]]. Quem não tem pressa nenhuma está convidado a começar pelo [[irc|que diabos é IRC]].
+
+Convenções tipográficas adotadas nesta obra:
+- «assim» é algo que você digita, exatamente como está escrito;
+- **negrito** é coisa importante;
+- palavras com link levam pra outra seção, igual a Wikipédia, só que com menos briga de edição;
+- os números pequenininhos[^2] são notas de rodapé, e ficam no fim de cada seção.
+
+O autor agradece à sua orientadora, a Pai do Tiaguinho, que nunca leu uma linha deste trabalho, e a todos os usuários que, ao fazerem as mesmas perguntas repetidamente no canal, tornaram este manual necessário.
+
+[^1]: O comitê de ética da universidade não foi consultado.
+[^2]: Isso, esse aqui.
+`);
+
+  secao('irc', 'Introdução', 'O que é IRC (e por que ainda existe)', String.raw`
+> "Antes do WhatsApp, havia o caos. E o caos era bom."
+
+O **IRC** (Internet Relay Chat) é um protocolo de bate-papo criado em 1988 pelo finlandês Jarkko Oikarinen, numa época em que a internet era composta majoritariamente por acadêmicos, militares e gente esquisita. O SatirIRC preserva com orgulho a terceira categoria.
+
+Funciona assim:
+- existe um **servidor** (o nosso é «irc.satirismo.org»), que é a sala de máquinas;
+- você se conecta a ele com um **cliente**: no caso, este programa aqui;
+- dentro do servidor existem **canais**, que começam com «#» (ex.: «#SATIRISMO.ORG») e são as salas de conversa;
+- você também pode falar com uma pessoa só, em **conversa privada** (o famoso PV, ou query);
+- cada pessoa tem um **apelido** (nick), que você pode registrar pra ninguém roubar (veja [[nickserv|NickServ]]).
+
+Diferente das redes sociais modernas, o IRC não tem algoritmo, não tem feed, não vende seus dados e não te mostra anúncio de curso de investimento[^1]. É gente conversando com gente, em texto, em tempo real. Revolucionário, portanto.
+
+### Por que um cliente próprio?
+Porque o mIRC custa 20 dólares, só roda em Windows e tem a interface de 1995 por motivos de preguiça, enquanto o SatirIRC é grátis, roda em Windows e Mac e tem a interface de 1995 **de propósito**. É uma diferença filosófica fundamental.
+
+O código é aberto (GPL-3.0) e está em «github.com/zaro-me/satirirc». Veja [[atualizacoes|Atualizações e código aberto]].
+
+[^1]: Ainda. O Satirzinho está avaliando propostas.
+`);
+
+  // ====================================================================== Primeiros passos
+
+  secao('primeira-vez', 'Primeiros passos', 'Conectando pela primeira vez', String.raw`
+Na primeira vez, o SatirIRC faz três perguntas existenciais:
+
+- **Você tem 18 anos?** O Satirismo tem palavrão, sátira de religião, de política e da sua família. Quem não marcar a caixinha não entra. Quem marcar mentindo responde por si.
+- **Qual o seu apelido?** Até 32 letras. Acento e cedilha valem no Satirismo (o Çaro agradece), mas redes de fora às vezes não aceitam: pra elas existe o **apelido alternativo** (Opções → Conexão).
+- **Registrar o apelido?** Recomendado. Sem registro, qualquer um pode usar o seu apelido quando você não estiver. Veja [[nickserv|NickServ]].
+
+Depois disso o programa conecta sozinho no SATIRISMO.ORG e entra no «#SATIRISMO.ORG». O barulho de modem é proposital e pode ser desligado em Opções → Sons, embora o autor considere isso uma traição à memória coletiva.
+
+### A janela Status
+Cada rede tem uma janela **Status**, com as mensagens do servidor (boas-vindas, avisos, erros). Ali ninguém te ouve: se você escrever, ninguém lê. É o diário íntimo do IRC.
+
+### Conectando em outras redes
+O SatirIRC conhece as redes brasileiras e portuguesas que ainda respiram: BrasIRC, VirtuaLife, InterIRC, AllNetwork e PTnet. Em Arquivo → Outras redes / servidores você conecta com um clique. Também dá pra conectar em qualquer servidor com «/server endereço:porta». Veja [[varias-redes|Várias redes]].
+
+### Se cair
+Se a internet piscar, o SatirIRC reconecta sozinho e volta pros canais. Pra forçar: «/reconectar».
+`);
+
+  secao('janelas', 'Primeiros passos', 'Janelas, abas e o Organizador', String.raw`
+A tela do SatirIRC segue a escola arquitetônica MDI (Multiple Document Interface), que dominou a década de 1990 e foi injustamente abandonada pela humanidade.
+
+- **Árvore** (à esquerda): todas as redes, canais e conversas. Clique pra abrir. Botão direito mostra opções.
+- **Abas** (em cima): o mesmo, em formato de aba, pra quem prefere.
+- **Janelas** (no meio): cada canal ou conversa é uma janela que se arrasta pela barra de título e muda de tamanho pelo canto de baixo. Dois cliques na barra maximiza.
+- **Lista de apelidos** (à direita de cada canal): quem está ali. Dois cliques abre conversa privada; botão direito mostra o resto (whois, slap, e, se você for operador, kick e ban).
+
+### O Organizador
+O botão **Organizar** arruma tudo de uma vez: cascata, lado a lado, grade, ou "canal + conversas" (o canal grande e as conversas empilhadas). Com um modelo ligado, as janelas novas se arrumam sozinhas, e arrastar uma janela pra cima de outra troca as duas de lugar. Segurando Shift, a janela vai solta.
+
+### Fechar não é sair
+O **×** da janela só esconde: a conversa continua na árvore. Pra sair do canal de verdade: «/part», ou botão direito → Sair do canal. No Windows, o X do programa manda ele pra bandeja (o bonequinho perto do relógio) e você continua conectado; pra sair de verdade, Arquivo → Sair.
+
+### Botão direito no título
+No título de um canal (ou na linha do assunto, logo abaixo), o botão direito mostra **Mudar o assunto**, Copiar o assunto e a Central do canal. Dois cliques no assunto também abre pra editar. Veja [[dono-de-canal|Dono de canal]].
+
+### Pulando de janela
+- «Ctrl+Tab» vai pra próxima; «Ctrl+Shift+Tab» volta.
+- «Ctrl+1» a «Ctrl+9» pula direto pra 1ª, 2ª... janela da árvore.
+- «Ctrl++» e «Ctrl+-» aumentam e diminuem a letra.
+`);
+
+  secao('conversando', 'Primeiros passos', 'Conversando', String.raw`
+Escreva na caixa de baixo e aperte Enter. Parabéns, você está no IRC. O resto é refinamento.
+
+### Truques da caixa de texto
+- **Tab** completa o apelido de quem está no canal. No começo da linha, já põe os dois-pontos: «Pa» + Tab vira «Pazé: ».
+- **Seta pra cima e pra baixo** repetem o que você escreveu antes (as últimas 100 linhas).
+- Linha que começa com «/» é comando. Pra falar uma frase que começa com barra, use duas: «//etc/passwd é meu signo» sai como «/etc/passwd é meu signo».
+- O **A** colorido do lado da caixa abre a paleta de cores. Veja [[cores|Cores e formatação]].
+
+### Ações e conversas privadas
+- «/me olha feio» aparece como «* Fulano olha feio». É o jeito clássico de narrar a si mesmo em terceira pessoa, prática que a psicologia considera saudável em doses moderadas.
+- «/msg Fulano oi» manda uma mensagem privada; «/query Fulano» abre a janela da conversa.
+- Conversas privadas ficam guardadas **só no seu computador** (um .txt por pessoa), se a opção estiver ligada. O servidor não guarda PV.
+
+### Menções e avisos
+Quando alguém escreve o seu apelido, a linha fica destacada e o SatirIRC bipa (escolha o bipe em Opções → Sons). Canais com coisa nova ganham um número na árvore e nas abas.
+
+### O que rolou antes
+Ao entrar num canal, você vê as últimas 10 mensagens de antes de chegar (apagadinhas, antes do "— agora —"). Dá pra mudar em Opções → Aparência → Canais. Quem guarda é o servidor; veja [[histserv|HistServ e o histórico]].
+`);
+
+  // ====================================================================== Cor e formatação
+
+  secao('cores', 'Cor e formatação', 'Cores e formatação', String.raw`
+> "A cor é o grito do texto." (Kandinsky, provavelmente sobre o mIRC)
+
+O IRC transmite cor e negrito por meio de caracteres invisíveis, convenção estabelecida pelo mIRC nos anos 90 e jamais superada. Como ninguém consegue digitar um caractere invisível[^1], o SatirIRC oferece três caminhos.
+
+### 1. Digitando códigos com barra
+Escreva direto na linha do chat:
+
+| Código | Faz | Exemplo |
+|---|---|---|
+| «\c4» | letra vermelha (o número é a cor, veja a tabela) | «\c4perigo» |
+| «\c4,1» | letra vermelha no fundo preto (letra,fundo) | «\c4,1ALERTA» |
+| «\c» | tira a cor | «\c4vermelho\c normal» |
+| «\b» | liga e desliga o **negrito** | «\bimportante\b» |
+| «\i» | liga e desliga o *itálico* | «\iironia\i» |
+| «\u» | liga e desliga o sublinhado | «\usublinhado\u» |
+| «\s» | liga e desliga o tachado | «\sbobagem\s verdade» |
+| «\r» | inverte letra e fundo | «\rinvertido» |
+| «\o» | volta tudo ao normal | «\b\c4tudo\o nada» |
+| «\\» | uma barra de verdade | «C:\\bruno» |
+
+Enquanto você digita, aparece uma **prévia** em cima da caixa, mostrando como vai ficar. Ninguém vê a prévia além de você.
+
+**A regra dos dois dígitos.** Se o texto começa com número logo depois da cor, use a cor com dois dígitos: «\c042 cervejas» é vermelho + "2 cervejas", enquanto «\c42 cervejas» é a cor 42 + " cervejas". O protocolo é assim desde 1995 e não pretende mudar por sua causa.
+
+**A barra do Windows.** Só letra minúscula vira código: «C:\Windows» fica como está, mas «C:\bruno» vira "C:" + negrito + "runo". Pra caminho com letra minúscula, use «\\»: «C:\\bruno». Quem não quer saber disso pode desligar a opção em Opções → Aparência → Mensagens, e aí a barra vira só barra.
+
+### 2. Atalhos de teclado (os do mIRC)
+| Atalho | Faz |
+|---|---|
+| «Ctrl+K» | cor: põe o «\c» e abre a paleta |
+| «Ctrl+B» | negrito |
+| «Ctrl+I» | itálico |
+| «Ctrl+U» | sublinhado |
+| «Ctrl+R» | inverte letra e fundo |
+| «Ctrl+O» | volta ao normal |
+
+Com um pedaço do texto **selecionado**, o atalho embrulha só aquele pedaço: selecione "socorro", aperte Ctrl+B, e sai «\bsocorro\b».
+
+### 3. A paleta (o botão A)
+O **A** colorido do lado da caixa de texto (ou o Ctrl+K) abre a paleta:
+- **clique** numa cor: cor da letra;
+- **botão direito** numa cor: cor do fundo (depois de escolher a letra, o botão direito completa: «\c04» vira «\c04,01»);
+- "mais cores" mostra as 83 cores estendidas (16 a 98) do mIRC 7;
+- os botões de baixo fazem negrito, itálico, sublinhado, tachado, inverter e normal.
+
+### As cores
+{{cores}}
+
+As cores de 0 a 15 são as clássicas e o tema ajusta o tom (preto no fundo preto do modo DOS vira cinza, por caridade). As de 16 a 98 são as estendidas: saem exatamente como estão. Alguns programas antigos não conhecem as estendidas e mostram uma das 16.
+
+### Minha cor
+Em Opções → Aparência → **Minhas mensagens**, você escolhe uma cor de letra, de fundo e negrito pra tudo o que escrever. É o equivalente moderno daquele script de mIRC que fazia toda mensagem sair em verde-limão no fundo roxo, e que todo mundo odiava em silêncio. Detalhes:
+- vale pro que você escreve na caixa e pro «/me»;
+- macro e alias saem como estão;
+- se a mensagem já começa com cor («\c4...»), a sua cor fica de fora.
+
+### Não quero ver cor nenhuma
+Opções → Aparência → Mensagens → desmarque "Mostrar as cores que o pessoal manda". Ou use o tema Monocromático. O texto continua lá, só que sem a alegria.
+
+### Arco-íris
+«/arco texto» pinta cada letra de uma cor. Usar com moderação; o autor não se responsabiliza por convulsões.
+
+[^1]: Tecnicamente consegue, com Ctrl+K. Mas fica invisível na caixa e ninguém sabe o que fez. O SatirIRC mostra como «\c» exatamente pra isso.
+`);
+
+  // ====================================================================== Personalização
+
+  secao('aparencia', 'Personalização', 'Aparência e Opções', String.raw`
+Opções (Alt+O, ou o botão da barra) tem quatro páginas: Conexão, Ausente, Sons e Aparência.
+
+### Temas
+- **Claro**: Windows 95, cinza institucional, a estética do escritório de contabilidade de 1997.
+- **Escuro suave**: grafite, pra quem tem olhos.
+- **Escuro (DOS)**: letra de terminal no fundo preto, com «C:\>» na caixa de texto. Para os puristas.
+- **Monocromático**: só branco no preto, sem cor nenhuma.
+
+O botão Escuro/Claro da barra alterna entre o Claro e o último escuro usado.
+
+### Letra, apelidos e mensagens
+- Fonte e tamanho das conversas (até Comic Sans, pelo meme).
+- **Minha cor de apelido**: como o seu nick aparece pra você.
+- Cada apelido com uma cor (igual o mIRC) ou todos iguais (menos poluído).
+- Hora nas mensagens: «[16:20]», «[16:20:42]» ou nada.
+- Mostrar ou esconder quem entra e sai dos canais.
+- Cores do mIRC, códigos com barra e Minha cor: veja [[cores|Cores e formatação]].
+
+### Fundo das conversas
+O Satirzinho em marca d'água (claro ou escuro), nenhum, ou uma imagem sua. A cor da letra se ajusta sozinha ao fundo, porque o autor já viu gente usar foto do Faustão de papel de parede e não quer repetir a experiência.
+
+### Mostrar
+Esconda a árvore, as abas ou a lista de apelidos, se quiser a tela limpa.
+
+### Conversas privadas
+Guardar ou não as conversas privadas no seu computador, e o botão que abre a pasta delas.
+`);
+
+  secao('sons', 'Personalização', 'Sons', String.raw`
+O SatirIRC faz barulho. É uma decisão estética.
+
+- **Modem**: toca ao conectar (o clássico «KSHHHHHH-KRRR-TIIII»). Desliga em Opções → Sons.
+- **Bipe**: quando falam seu nome e/ou em privado. Vários bipes, inclusive o Iceque do ICQ e o Emiesieni do MSN. Escolha se bipa no canal, no privado ou nos dois. Conversa que já está na sua frente não bipa.
+- **/som**: igual o «/sound» do mIRC. «/som legal-demais» toca o som pra você e pra todo mundo no canal que usa o SatirIRC e tem o mesmo som. Os clipes do Satirismo já vêm com todo mundo: «/som chutambo», «/som bruh», «/som grilo», «/som wololo», «/som modem» e outros. «/som» sozinho lista tudo.
+- **Meus sons**: em Opções → Sons você põe os seus (mp3, até 12 segundos tocando). Quando você toca um som que só você tem, ele sobe pro satirismo.org e quem não tem recebe a oferta de baixar.
+- **Sons dos outros**: dá pra desligar em Opções → Sons, se o canal estiver insuportável.
+- **Canal sem som**: o operador pode desligar os /som do canal inteiro com «/semsom» (modo +C) e religar com «/comsom».
+`);
+
+  // ====================================================================== Bobeiras
+
+  secao('ausente', 'Bobeiras', 'Ausente', String.raw`
+Ausente é o estado de quem está conectado mas não está presente, condição que a filosofia ocidental estuda desde Heráclito e o IRC desde 1988.
+
+- Botão **Ausente** da barra (ou «/away motivo»): escolha o motivo. Cagando, comendo, dormindo, trampando, no bar, na terapia, vendo vídeo, ou o seu.
+- O apelido muda pra «Fulano|cagando», «Fulano|zzz» etc., e quem te mandar PV recebe a desculpa automaticamente.
+- **O meu**: invente o sufixo («Fulano|malhando») e a desculpa ("fui malhar, volto sarado"). Até 12 letras, sem acento nem espaço (rede de fora não aceita). "Guardar na minha lista" deixa ele pras próximas vezes.
+- **Sozinho**: depois de X minutos parado, fica ausente sozinho (padrão: 20). Opções → Ausente.
+- **Voltar**: o mesmo botão, ou «/back», ou «/voltei».
+- Opções → Ausente: trocar ou não o apelido, avisar ou não os canais quando sair e voltar.
+`);
+
+  secao('zoeira', 'Bobeiras', 'Zoeira de fábrica', String.raw`
+Ferramentas de interação social desenvolvidas com rigor científico.
+
+| Comando | Faz |
+|---|---|
+| «/slap Fulano» | a clássica truta na cara (e variações acadêmicas) |
+| «/zoar Fulano» | uma zoação aleatória, sem filtro |
+| «/arco texto» | texto arco-íris |
+| «/dado» ou «/dado 20» | rola um dado (de 6, ou do número que quiser) |
+| «/moeda» | cara ou coroa |
+| «/8ball pergunta» | a bola 8 satírica responde |
+| «/fala louco» | um personagem do Satirismo solta uma fala |
+| «/np» | conta o que você está ouvindo (Spotify, navegador, Música...) |
+
+Sem o apelido, o «/slap» e o «/zoar» perguntam em quem.
+
+### Personagens
+Botão **Personagens** (Alt+P): clique e o personagem fala na conversa. Pelo comando: «/fala hipster», «/fala tiozaro», «/fala paze», «/fala saro», «/fala louco», «/fala mansur», «/fala ernesto», «/fala coppelli», «/fala satanboy», «/fala magalzao», «/fala sessenta3», «/fala screw», «/fala bielfael», «/fala esfregar», «/fala satirzinho». Você também cria falas suas, que entram na coleção.
+
+### ASCII
+Botão **ASCII**: os emojis de texto clássicos (¯\_(ツ)_/¯, (╯°□°）╯︵ ┻━┻ e a família toda). Dá pra criar os seus, com comando e tecla.
+`);
+
+  // ====================================================================== Script
+
+  secao('macros', 'Script', 'Macros', String.raw`
+Macro é texto pronto, que sai com uma tecla ou um comando. Ficam na aba **Macros** do editor de script (Alt+M ou Alt+R).
+
+- **Nome**: só pra você achar.
+- **Tecla de atalho**: clique no campo e aperte. Vale F2 a F12 (sozinhas ou com Shift, Ctrl, Alt) ou Ctrl/Alt com letra ou número («Ctrl+Shift+B», «Alt+7»). O que já é do programa (Ctrl+C, Ctrl+K, Ctrl+1 a 9, Alt+O...) e Ctrl+Alt (que é o AltGr do teclado brasileiro, o que faz «/» e «?») são recusados, com o motivo.
+- **Comando** (opcional): «bomdia» faz o macro rodar com «/bomdia».
+- **O que manda**: uma linha por mensagem. Pode ter comandos («/me», «/join», qualquer um).
+- **Rodízio**: em vez de mandar tudo, sorteia uma linha por vez, sem repetir até acabar. O "Bom dia, grupo" (F2) já vem assim: um bom dia diferente por dia, pra ninguém perceber que é automático[^1].
+
+Variáveis dos macros: «{alvo}» (pergunta em quem), «{canal}», «{eu}», «{hora}», «{rede}».
+
+Macro espera cada mensagem sair antes do próximo comando: no "«/me vai embora»" seguido de "«/part»", o /me chega antes de você sair.
+
+Pra coisas mais espertas (parâmetros, várias teclas, comandos que chamam comandos), use [[aliases|aliases]].
+
+[^1]: Todo mundo percebe.
+`);
+
+  secao('aliases', 'Script', 'Aliases e o editor de script', String.raw`
+> "Dê um alias a um homem e ele digita menos por um dia. Ensine-o a escrever aliases e ele nunca mais digita nada."
+
+**Alias** é um comando seu. O SatirIRC usa a mesma sintaxe do mIRC, então script velho de 2003 tende a funcionar. O **editor de script** abre com **Alt+R** (ou Ferramentas → Editor de script, ou «/script») e tem três abas: Aliases, Macros e Ajuda.
+
+### O básico
+Um alias por linha: o nome e o que ele faz.
+
+<<<
+/rs /say aohAOHoahOAHOha
+/oi /say Olá, $1! | /me acena pra $1
+/j /join #$1
+>>>
+
+Agora «/rs» manda «aohAOHoahOAHOha», «/oi Pazé» manda "Olá, Pazé!" e acena, e «/j satirismo» entra no «#satirismo».
+
+- «|» (com espaço dos dois lados) separa comandos;
+- linha que começa com «;» é comentário;
+- o editor conta os aliases e aponta a linha com erro, em vermelho (clique no erro pra ir na linha);
+- salva junto com os macros.
+
+### Vários comandos
+<<<
+/bomdia {
+  /say Bom dia, $chan!
+  /me serve café com ódio pra todo mundo
+}
+>>>
+
+### Variáveis
+| Variável | Vira |
+|---|---|
+| «$1» a «$9» | a 1ª, 2ª... palavra depois do comando |
+| «$1-» | da 1ª até o fim; «$2-» da 2ª até o fim |
+| «$1-3» | da 1ª à 3ª |
+| «$0» | quantas palavras vieram |
+| «$$1» | **obrigatório**: sem ele, o alias não roda e explica como usar |
+| «#$1» | põe o «#» na frente, se faltar |
+| «#» | sozinho, entre espaços: o canal atual |
+| «$me» | o seu apelido |
+| «$chan» | o canal atual |
+| «$nick» | a pessoa da conversa privada |
+| «$active» | a janela atual |
+| «$network» / «$server» | nome da rede / endereço do servidor |
+| «$time» / «$date» | 13:37:00 / 15/12/2026 |
+| «$rand(1,6)» | número sorteado |
+| «$?="pergunta"» | pergunta na hora, numa janelinha |
+| «$alvo» | pergunta em quem (a lista do canal) |
+| «$+» | cola os dois lados: «$1 $+ !» vira «fulano!» |
+
+Em português também: «$eu», «$canal», «$rede», «$hora», «$data».
+
+### Teclas
+Alias com nome de tecla vira atalho:
+<<<
+/F5 /say Tô dando F5 na vida e nada muda
+/sF5 /me aperta Shift+F5 com convicção
+/cF5 /say Ctrl+F5 é o F5 com raiva
+>>>
+«s» é Shift, «c» é Ctrl e «a» é Alt. Se uma tecla tiver alias e macro, vale o alias.
+
+### Trocando comando de fábrica
+Um alias chamado «/join» substitui o «/join» do programa. Dentro do próprio alias, «/join» é o original (senão ele chamaria a si mesmo pra sempre, como certos políticos). E «/!join» chama o original de qualquer lugar.
+
+### Sem a barra
+Dentro do alias, os comandos clássicos do mIRC funcionam sem a barra («say oi», «msg $chan oi», «join #$1»), pra script colado do mIRC rodar. O resto vira fala: "fala sério" é frase, não o «/fala» dos personagens.
+
+### Cor nos aliases
+Os códigos com barra funcionam: «/alerta /say \c4,1\b ALERTA \b\o $1-».
+
+### Pela linha de comando
+- «/alias nome comandos» cria ou troca, sem abrir o editor;
+- «/alias nome» sozinho apaga;
+- «/say texto» fala o texto como está (mesmo começando com «/»);
+- «/echo texto» escreve só na sua tela.
+
+### Freios
+No máximo 40 comandos por vez e 10 aliases um dentro do outro. Passou disso, o SatirIRC para e avisa: é isso ou o servidor te expulsa por flood, e com razão.
+`);
+
+  // ====================================================================== Arquivos
+
+  secao('arquivos', 'Arquivos', 'Arquivos: a FServ do século XXI', String.raw`
+> "No meu tempo a gente esperava 4 horas por um MP3 de 3 megas e agradecia."
+
+Nos anos 90, quem queria compartilhar arquivo no IRC montava uma **fserv** (file server): um script de mIRC que transformava o seu computador num servidor de arquivos, acessível por «/ctcp Fulano trigger», com navegação por «dir» e «cd» e download por DCC. Era lento, inseguro e maravilhoso. O SatirIRC aposentou o mecanismo e manteve o espírito, em duas modalidades.
+
+### /enviar: pro canal, pelo satirismo.org
+- No canal, «/enviar» (ou arrastar o arquivo pra janela) sobe o arquivo pro «satirismo.org/arq» e cola o link na conversa.
+- Até **25 MB** por arquivo. Fica lá por 30 dias.
+- Precisa estar **logado numa conta** (veja [[nickserv|NickServ]]). Anonimato e upload não combinam.
+- Áudio que chega por link tem botão direito: ouvir ali mesmo, ou guardar em Meus sons (aí vira «/som»).
+
+### /direto: de computador pra computador
+- Na conversa privada, «/direto» (ou «/direto Fulano», ou arrastar o arquivo pra janela do PV) manda **direto pro computador da pessoa**, sem passar pelo servidor.
+- **Sem limite de tamanho.** É o DCC SEND de 1997, só que criptografado.
+- A pessoa precisa aceitar. Arquivo executável (.exe, .bat, .scr e companhia) vem com aviso vermelho, porque o autor conhece vocês.
+- Se a rede de alguém bloquear a conexão direta, o SatirIRC avisa e oferece mandar pelo satirismo.org.
+
+### E uma fserv de verdade?
+Não existe, e o autor desaconselha deixar uma pasta do seu computador aberta pra estranhos numa rede chamada Satirismo. Se precisar distribuir muita coisa, um link do Drive resolve com menos emoção.
+`);
+
+  // ====================================================================== Contas e serviços
+
+  secao('servicos', 'Contas e serviços', 'Os serviços do servidor', String.raw`
+O servidor do Satirismo roda o **Ergo**, um servidor de IRC moderno que já vem com os serviços embutidos. Os serviços são robôs que respondem por mensagem privada:
+
+| Serviço | É o | Cuida de |
+|---|---|---|
+| [[nickserv|NickServ]] | cartório | contas e apelidos |
+| [[chanserv|ChanServ]] | síndico | posse dos canais |
+| [[hostserv|HostServ]] | alfaiate | disfarce (vhost) |
+| [[histserv|HistServ]] | arquivista | histórico das conversas |
+| [[satirzinho|Satirzinho]] | moderador | boas-vindas, ajuda e castigos (esse não é do Ergo, é da casa) |
+
+Pra falar com qualquer um: «/msg NickServ comando», ou os atalhos «/ns comando» e «/cs comando». Todo serviço responde a «HELP»: «/msg NickServ HELP», «/msg ChanServ HELP REGISTER» etc. **Na dúvida, o HELP do serviço é a fonte oficial**; este manual é a interpretação apaixonada.
+
+O próprio servidor também tem ajuda: «/quote HELP», «/quote HELP cmodes» (modos de canal) e «/quote HELP umodes» (modos de usuário).
+
+### E o ChanFix, o OperServ, o BotServ, o MemoServ...?
+Não existem aqui. O Ergo resolve com menos robôs, e o autor considera isso uma vitória da eficiência sobre a burocracia. Recado pra quem está fora: o [[nickserv|always-on]] guarda as mensagens privadas pra quando a pessoa voltar.
+`);
+
+  secao('nickserv', 'Contas e serviços', 'NickServ: o cartório dos apelidos', String.raw`
+> "O apelido não registrado pertence a quem chegar primeiro." (Código Civil do IRC, art. 1º)
+
+O **NickServ** cuida das **contas**. Uma conta tem nome, senha e os apelidos ligados a ela. Sem conta você usa o IRC normalmente, mas não manda arquivo, não registra canal e pode ter o apelido roubado enquanto dorme.
+
+### Registrando (o jeito fácil)
+Na primeira vez o SatirIRC oferece registrar. Depois: Comandos → Registrar meu apelido, ou «/registrar». O programa guarda a senha no cofre do sistema (no Mac, o Chaveiro) e entra logado sozinho daí em diante, pelo método SASL[^1].
+
+### Os comandos
+| Comando | Faz |
+|---|---|
+| «/ns REGISTER senha» | registra o apelido atual como conta |
+| «/ns IDENTIFY conta senha» | entra na conta (o SatirIRC faz sozinho) |
+| «/ns INFO [conta]» | dados de uma conta |
+| «/ns PASSWD atual nova nova» | troca a senha |
+| «/ns GROUP» | liga o apelido atual à sua conta (apelido reserva: até 3 extras) |
+| «/ns DROP apelido» | desliga um apelido extra da conta |
+| «/ns GHOST apelido» | derruba uma conexão fantasma usando seu apelido |
+| «/ns CLIENTS LIST» | seus aparelhos conectados (PC, celular, a geladeira) |
+| «/ns SET opção valor» | configura a conta (veja abaixo) |
+| «/ns GET opção» | mostra uma configuração |
+| «/ns HELP comando» | o manual oficial de cada um |
+
+### Configurações que valem a pena
+- «/ns SET always-on true»: você fica **sempre online**, mesmo com o computador desligado. Continua nos canais e recebe o que perdeu quando voltar. Um fantasma fofoqueiro. Efeito colateral: o apelido fica preso à conta (o SatirIRC explica se você tentar trocar).
+- «/ns SET multiclient true»: entrar na mesma conta pelo PC e pelo celular ao mesmo tempo.
+- «/ns SET auto-away true»: fica ausente sozinho quando todos os seus aparelhos desconectam.
+- «/ns HELP SET» lista todas.
+
+### Trocar de apelido logado
+No Satirismo, quem está logado pode trocar de apelido à vontade (o ausente com «Fulano|cagando» depende disso). A conta continua a mesma; o «/whois» mostra.
+
+### Esqueci a senha
+Fale com o zaro e ore. Recuperação por e-mail não existe, por enquanto[^2].
+
+[^1]: SASL é o jeito educado de entrar: a senha vai antes de qualquer coisa, criptografada pelo TLS, e você já chega logado. O IDENTIFY é o jeito antigo, por mensagem.
+[^2]: O autor recomenda anotar a senha num lugar seguro. Post-it no monitor não conta.
+`);
+
+  secao('chanserv', 'Contas e serviços', 'ChanServ: o síndico dos canais', String.raw`
+> "Quem não registra o canal, entrega o canal." (provérbio de netsplit)
+
+Sem o ChanServ, canal é terra de ninguém: quem entra primeiro vira operador, e quando o último sai, o canal deixa de existir. **Registrado**, o canal tem dono (a sua conta), e o ChanServ devolve o seu poder sempre que você entra.
+
+### Registrando um canal
+1. Entre no canal novo: «/join #meucanal». Você vira «@» porque chegou primeiro.
+2. Esteja logado numa conta (veja [[nickserv|NickServ]]).
+3. «/cs REGISTER #meucanal».
+
+Pronto: você é o **fundador** («~»).
+
+### Os comandos
+| Comando | Faz |
+|---|---|
+| «/cs REGISTER #canal» | registra o canal |
+| «/cs INFO #canal» | quem é o dono, desde quando |
+| «/cs OP #canal [apelido]» | te dá (ou dá a alguém) o @ agora |
+| «/cs AMODE #canal» | lista quem ganha poder automático |
+| «/cs AMODE #canal +o conta» | dá @ automático pra uma conta toda vez que ela entrar |
+| «/cs AMODE #canal -o conta» | tira |
+| «/cs HOWTOBAN #canal apelido» | ensina o melhor jeito de banir alguém |
+| «/cs CLEAR #canal BANS» | limpa todos os bans (ou «ACCESS», que limpa os AMODE) |
+| «/cs TRANSFER #canal conta» | passa o canal pra outra conta (a pessoa precisa aceitar) |
+| «/cs UNREGISTER #canal» | desfaz o registro (ele pede um código de confirmação) |
+| «/cs SET #canal opção valor» | configurações do canal («/cs HELP SET» mostra quais) |
+
+### A hierarquia do AMODE
+| Modo | Símbolo | Título | Poder |
+|---|---|---|---|
+| «+q» | ~ | fundador | tudo, inclusive sobre os outros donos |
+| «+a» | & | administrador | quase tudo |
+| «+o» | @ | operador | kick, ban, modos, assunto |
+| «+h» | % | meio-operador | kick e ban de quem está abaixo |
+| «+v» | + | voz | fala quando o canal está moderado (+m) |
+
+O ChanServ só dá o que você mesmo pode dar: um «@» não cria «&».
+
+Pra o [[satirzinho|Satirzinho]] moderar o seu canal: «/cs AMODE #meucanal +o Satirzinho».
+`);
+
+  secao('dono-de-canal', 'Contas e serviços', 'Dono de canal: manual do pequeno tirano', String.raw`
+> "Todo poder emana do @ e em seu nome será exercido." (Constituição do #SATIRISMO.ORG)
+
+Você registrou o canal. Agora você manda. Este capítulo trata do exercício responsável desse poder, ou pelo menos do exercício.
+
+### A Central do canal
+Botão direito no título da janela → **Central do canal** (ou Canais → Central do canal). Ali você muda o assunto, liga e desliga os modos com caixinhas, vê e tira os bans. Tudo o que está abaixo pode ser feito por lá, sem decorar nada.
+
+### O assunto (tópico)
+- **Botão direito no título** da janela (ou na linha do assunto) → **Mudar o assunto**. Ou dois cliques no assunto. Ou «/assunto».
+- O assunto aceita cor e negrito: «\c4Bem-vindes\o ao \bcanal\b». A janela mostra como vai ficar e conta as letras (o servidor corta o que passar do limite).
+- «/topic texto» também muda, à moda antiga; «/topic» sozinho mostra o atual.
+- Com o modo **+t**, só operador muda. Sem ele, qualquer um, o que é uma experiência sociológica interessante.
+
+### Os modos do canal
+Ligue com «/mode #canal +modo» e desligue com «-modo». Ou pelas caixinhas da Central.
+
+| Modo | Faz |
+|---|---|
+| «+t» | só operador muda o assunto |
+| «+n» | quem está fora do canal não manda mensagem pra dentro |
+| «+i» | só entra com convite («/invite apelido») |
+| «+k senha» | precisa de senha pra entrar |
+| «+l 20» | no máximo 20 pessoas |
+| «+m» | moderado: só fala quem tem voz (+) ou mais |
+| «+s» | secreto: não aparece na lista de canais |
+| «+R» | só entra quem tem conta registrada |
+| «+M» | só fala quem tem conta registrada (os outros entram e assistem) |
+| «+C» | sem CTCP, o que inclui os «/som» (é o «/semsom») |
+| «+u» | auditório: quem não tem voz não vê quem entra e sai |
+| «+U» | as mensagens de quem não tem voz vão só pros operadores |
+| «+f #outro» | quem não consegue entrar é mandado pro #outro |
+| «+b máscara» | ban |
+| «+e máscara» | exceção ao ban |
+| «+I máscara» | convite permanente (passa pelo +i) |
+
+A lista oficial e completa: «/quote HELP cmodes».
+
+### Dar e tirar poder
+- «/op apelido», «/deop apelido», «/voice apelido» (ou botão direito no apelido, na lista).
+- Pra durar entre uma visita e outra, use o AMODE do [[chanserv|ChanServ]].
+
+### Kick e ban
+- «/kick apelido motivo» (ou «/k»): expulsa. A pessoa pode voltar.
+- «/ban apelido»: proíbe de entrar. Sozinho, o SatirIRC monta a máscara «apelido!*@*».
+- Máscara é «apelido!usuário@endereço», com «*» valendo qualquer coisa. No Satirismo, o endereço de cada pessoa vem disfarçado (termina em «.satirismo»), e banir pelo disfarce pega a pessoa mesmo se ela trocar de apelido. «/cs HOWTOBAN #canal apelido» sugere a máscara certa.
+- Pra tirar um ban: «/mode #canal -b máscara», ou pela Central.
+- Botão direito no apelido mostra kick e ban prontos.
+- Ban de castigo, que sai sozinho depois de uns minutos: «!castigo» do [[satirzinho|Satirzinho]].
+
+### Sons
+«/semsom» desliga os «/som» do canal pra todo mundo (modo +C); «/comsom» religa.
+
+### Delegando o trabalho sujo
+Ponha o Satirzinho como «@» («/cs AMODE #canal +o Satirzinho») e ele passa a cuidar de flood, repetição e entra-e-sai sozinho. Veja [[satirzinho|Satirzinho]].
+`);
+
+  secao('hostserv', 'Contas e serviços', 'HostServ: o disfarce (vhost)', String.raw`
+Todo mundo que conecta no IRC tem um **endereço** (host), que aparece no «/whois» e nas máscaras de ban. Em redes antigas era o seu IP, à vista de todos, o que gerava episódios lamentáveis.
+
+### O disfarce automático (cloak)
+No Satirismo, o seu endereço **já vem disfarçado**: em vez do IP, aparece uma sequência de letras terminando em «.satirismo». Ninguém descobre de onde você conecta, e o operador ainda consegue banir sem saber quem você é. Você não precisa fazer nada.
+
+### O vhost (disfarce de luxo)
+O vhost é um endereço bonito, escolhido, tipo «filosofo.de.boteco.satirismo». É pura vaidade, e portanto fundamental.
+
+| Comando | Faz |
+|---|---|
+| «/msg HostServ STATUS» | mostra se você tem vhost |
+| «/msg HostServ ON» | liga o seu vhost |
+| «/msg HostServ OFF» | volta pro disfarce automático |
+| «/msg HostServ HELP» | o resto |
+
+Quem dá o vhost é o operador do servidor (o zaro). Peça com educação e uma justificativa criativa; as melhores justificativas têm mais chance. Precisa ter conta registrada.
+`);
+
+  secao('histserv', 'Contas e serviços', 'HistServ e o histórico', String.raw`
+O servidor do Satirismo **guarda as mensagens dos canais** por um tempo (até uma semana, enquanto o servidor não reiniciar). É assim que, ao entrar num canal, você vê o que rolou antes.
+
+### No SatirIRC
+- Ao entrar num canal, aparecem as últimas 10 mensagens (apagadinhas, antes do "— agora —").
+- Opções → Aparência → Canais: nada, 10, 25, 50 ou 100.
+- Rede de fora às vezes não guarda; aí não aparece nada, e a culpa não é sua.
+
+### O HistServ
+É o arquivista do servidor. Comandos úteis:
+
+| Comando | Faz |
+|---|---|
+| «/msg HistServ PLAY #canal 50» | te manda as últimas 50 mensagens do canal |
+| «/msg HistServ HELP» | o resto |
+
+Apagar mensagem e exportar histórico são coisa de operador do servidor.
+
+### Conversa privada
+O servidor **não guarda** conversa privada pra você ler depois, a não ser com o always-on ligado (veja [[nickserv|NickServ]]). O SatirIRC guarda as suas no seu computador, um .txt por pessoa (opção em Opções → Aparência).
+`);
+
+  secao('satirzinho', 'Contas e serviços', 'Satirzinho, o robô da casa', String.raw`
+> "Eu sou o Satirzinho. Eu vejo tudo. Eu anoto tudo. Eu não esqueço nada (por 30 minutos)."
+
+O **Satirzinho** é o robô do SATIRISMO.ORG: dá boas-vindas a quem entra no «#SATIRISMO.ORG», responde perguntas e, onde é «@», modera. Tudo o que ele responde chega **só pra você**, por NOTICE, pra não poluir o canal.
+
+### Pra todo mundo
+| Comando (no canal ou em PV pra ele) | Faz |
+|---|---|
+| «!ajuda» | o manual dele, em versão de bolso |
+| «!regras» | a etiqueta (curtinha) |
+| «!irc» | que diabos é IRC |
+| «!comandos» | os comandos básicos |
+| «!clientes» | que programa usar fora do SatirIRC |
+| «!servidor» | como configurar outro programa no Satirismo |
+| «!registrar» | como registrar o apelido |
+| «!nickserv» / «!chanserv» | resumo dos serviços |
+| «!translate» | English, please |
+
+### Moderação automática
+Onde ele é «@», o Satirzinho vigia: flood (6 mensagens em 8 segundos), a mesma frase 3 vezes, «/som» em rajada, citar meio canal de uma vez, entra-e-sai. A pena é progressiva: 1ª falta, aviso; 2ª, kick; 3ª, ban de 10 minutos. A ficha limpa depois de meia hora. Quem é @, % ou + passa batido, porque a vida é injusta.
+
+### Pros operadores
+| Comando | Faz |
+|---|---|
+| «!castigo apelido [minutos]» | kick + ban temporário (padrão 10 min) |
+| «!perdoa apelido» | limpa a ficha e tira o ban do castigo |
+| «!semsom» / «!comsom» | desliga/liga os /som no canal |
+| «!mensagens» | (em PV) programa a saudação de entrada e os avisos que repetem |
+| «!entrada mais TEXTO» | acrescenta uma linha na saudação («{nick}» vira o apelido) |
+| «!aviso novo 3h TEXTO» | fala TEXTO agora e depois a cada 3h |
+
+Os avisos só repetem se alguém falou no canal desde a última vez: canal vazio não leva sermão. E aceitam cor: «\c4» e «\b», igualzinho ao SatirIRC.
+
+Pra ele moderar o seu canal: «/cs AMODE #seucanal +o Satirzinho».
+`);
+
+  // ====================================================================== Avançado
+
+  secao('varias-redes', 'Avançado', 'Várias redes e o modo nerd', String.raw`
+O SatirIRC conecta em várias redes ao mesmo tempo. Cada uma aparece na árvore com o seu Status e os seus canais.
+
+- **Arquivo → Outras redes / servidores**: as redes brasileiras conhecidas (BrasIRC, VirtuaLife, InterIRC, AllNetwork, PTnet), com descrição e um clique pra conectar.
+- «/server endereço:porta» conecta em qualquer servidor (porta 6697 = com TLS, a segura).
+- **Apelido alternativo** (Opções → Conexão): o que usar nas redes de fora, que não aceitam acento.
+- Rede com certificado meia-boca recebe um aviso; você decide se confia.
+
+### Modo nerd
+Nas configurações avançadas de cada rede: usuário (ident), senha do servidor, login por SASL ou NickServ, conta diferente do apelido. Também dá pra deixar **comandos ao conectar** (o on_connect: entrar em canais, mandar um /ns, o que quiser) e **importar a configuração do Halloy** (aquele «config.toml»), pra quem vem de lá.
+
+### Comandos crus
+«/quote LINHA» (ou «/raw») manda qualquer coisa direto pro servidor, sem tradução: «/quote MOTD», «/quote HELP», «/quote LUSERS». Comando que o SatirIRC não conhece também vai direto: «/motd» funciona.
+`);
+
+  secao('atualizacoes', 'Avançado', 'Atualizações, Feedback e código aberto', String.raw`
+### Atualizações
+O SatirIRC avisa sozinho quando sai versão nova ("Saiu versão nova", com o que mudou). Clique em Atualizar e ele baixa, confere a assinatura (SHA-256) e se troca. Pra procurar na hora: Ajuda → Procurar versão nova.
+
+### Feedback
+O botão **📣 Feedback** da barra manda um recado direto pra equipe, com print da tela (você vê o print e pode tirar). Bug, ideia, elogio, xingamento: tudo é lido. O primeiro feedback da história virou o histórico de canal; o segundo consertou a hora no Mac.
+
+### Código aberto
+O código do SatirIRC é **GPL-3.0** e está em «github.com/zaro-me/satirirc». Cada versão é gerada pelo próprio GitHub a partir do código e passa no VirusTotal antes de chegar em você. Os personagens, falas, sons e o Satirzinho são do Satirismo e não entram na GPL[^1].
+
+### "O Windows disse que é perigoso"
+O instalador ainda não tem a assinatura digital paga, então o Windows mostra o aviso azul do SmartScreen. "Mais informações" → "Executar assim mesmo". No Mac, siga o LEIA-ME que vem no zip (uma linha no Terminal).
+
+[^1]: Ou seja: pode forkar o código, mas o Satirzinho continua sendo nosso. Ele tem advogado. O advogado é ele mesmo.
+`);
+
+  secao('atalhos', 'Referência', 'Atalhos de teclado', String.raw`
+| Atalho | Faz |
+|---|---|
+| «Enter» | manda a linha |
+| «Tab» | completa o apelido |
+| «↑» / «↓» | repete o que você escreveu |
+| «Ctrl+Tab» / «Ctrl+Shift+Tab» | próxima / anterior janela |
+| «Ctrl+1» a «Ctrl+9» | pula pra 1ª, 2ª... janela da árvore |
+| «Ctrl++» / «Ctrl+-» | letra maior / menor |
+| «Ctrl+K» | cor (abre a paleta) |
+| «Ctrl+B» / «Ctrl+I» / «Ctrl+U» | negrito / itálico / sublinhado |
+| «Ctrl+R» / «Ctrl+O» | inverte letra e fundo / volta ao normal |
+| «F1» | este manual (o resumo dos comandos fica em Ajuda → Comandos e atalhos) |
+| «F2» a «F12» | os seus macros e aliases de tecla (F2 = Bom dia, grupo; F3 = Abraço) |
+| «Alt+R» | editor de script (aliases) |
+| «Alt+M» | macros |
+| «Alt+O» | opções |
+| «Alt+P» | personagens |
+| «Esc» | fecha menu, paleta e janelinha |
+
+No Mac, Cmd vale como Ctrl.
+`);
+
+  secao('comandos', 'Referência', 'Todos os comandos', String.raw`
+### Conversa
+| Comando | Faz |
+|---|---|
+| «/join #canal» (ou «/j») | entra num canal (se não existe, cria) |
+| «/part [motivo]» (ou «/leave») | sai do canal |
+| «/msg apelido texto» | mensagem privada (ou pra um canal) |
+| «/query apelido [texto]» (ou «/q») | abre a conversa privada |
+| «/notice alvo texto» | aviso (NOTICE) |
+| «/me ação» | "* Você faz algo" |
+| «/say texto» | fala o texto como está |
+| «/echo texto» | escreve só na sua tela |
+| «/nick NovoApelido» | troca de apelido |
+| «/away [motivo]» (ou «/ausente») · «/back» (ou «/voltei») | ausente / voltar |
+| «/whois apelido» | quem é a pessoa |
+| «/clear» | limpa a janela |
+
+### Canal
+| Comando | Faz |
+|---|---|
+| «/assunto» | janela de mudar o assunto (com cor e prévia) |
+| «/topic [texto]» | muda (ou mostra) o assunto |
+| «/canais» (ou «/list») | lista de canais da rede |
+| «/invite apelido [#canal]» | convida |
+| «/kick apelido [motivo]» (ou «/k») | expulsa |
+| «/ban máscara» | bane |
+| «/op» · «/deop» · «/voice apelido» | dá/tira @, dá voz |
+| «/mode #canal +modos» | muda modos |
+| «/semsom» · «/comsom» | desliga/liga os /som do canal |
+
+### Serviços
+| Comando | Faz |
+|---|---|
+| «/registrar» | registra o seu apelido (janela guiada) |
+| «/ns ...» | fala com o NickServ |
+| «/cs ...» | fala com o ChanServ |
+
+### Bobeiras
+| Comando | Faz |
+|---|---|
+| «/slap» · «/zoar» [apelido] | a truta / a zoação |
+| «/arco texto» | arco-íris |
+| «/dado [lados]» · «/moeda» · «/8ball pergunta» | sorte e azar |
+| «/fala personagem» | fala de personagem |
+| «/som nome [texto]» (ou «/sound») | toca um som pra todo mundo |
+| «/np» | o que você está ouvindo |
+
+### Arquivos
+| Comando | Faz |
+|---|---|
+| «/enviar» (ou «/arquivo», «/upload») | manda arquivo (canal: pelo satirismo.org; PV: direto) |
+| «/direto [apelido]» (ou «/dcc») | direto pro computador da pessoa |
+
+### Script e programa
+| Comando | Faz |
+|---|---|
+| «/alias nome comandos» | cria um alias («/alias nome» apaga) |
+| «/script» | abre o editor de script |
+| «/macros» · «/personagens» | abre macros / personagens |
+| «/cores» | abre a paleta de cores |
+| «/organizar [modelo]» · «/cascata» · «/grade» | arruma as janelas |
+| «/server endereço[:porta]» | conecta em outra rede |
+| «/reconectar» | reconecta |
+| «/quote LINHA» (ou «/raw») | comando cru pro servidor |
+| «/quit [motivo]» | sai de todas as redes |
+| «/ajuda» (ou «/help») | o resumo dos comandos |
+
+Comando que não está aqui vai direto pro servidor («/motd», «/lusers», «/time»...).
+`);
+
+  secao('glossario', 'Referência', 'Glossário', String.raw`
+| Termo | Significado |
+|---|---|
+| **@ / op** | operador do canal: pode expulsar, banir e mudar as regras |
+| **~ / &** | fundador / administrador do canal |
+| **% / meio-op** | operador júnior, em estágio probatório |
+| **+ / voz** | pode falar em canal moderado |
+| **PV / query** | conversa privada |
+| **kick** | expulsão (pode voltar) |
+| **ban** | proibição de entrar |
+| **máscara** | «apelido!usuário@endereço», com «*» de curinga |
+| **flood** | mandar mensagem demais, rápido demais. Dá kick |
+| **lag** | atraso. A culpa é da sua internet |
+| **netsplit** | quando servidores de uma rede se separam e meio mundo "sai" de uma vez. Raro numa rede de um servidor só, como a nossa |
+| **CTCP** | mensagem especial entre programas (VERSION, PING, e o SOUND do /som) |
+| **DCC** | conexão direta entre dois computadores; aqui, o «/direto» |
+| **cloak** | o disfarce automático do seu endereço |
+| **vhost** | disfarce escolhido, dado pelo HostServ |
+| **SASL** | o jeito educado de entrar já logado |
+| **TLS** | a criptografia da conexão (porta 6697) |
+| **always-on** | ficar online mesmo desconectado |
+| **alias** | comando seu, no editor de script |
+| **fserv** | servidor de arquivos de mIRC; peça de museu |
+| **lurker** | quem lê tudo e nunca fala. Provavelmente você |
+`);
+
+  secao('problemas', 'Referência', 'Quando dá pau', String.raw`
+> "Todo problema de IRC tem solução. A maioria é ler a mensagem de erro."
+
+| Sintoma | Diagnóstico e tratamento |
+|---|---|
+| "Apelido já está em uso" | alguém (ou um fantasma seu) está com ele. «/ns GHOST seuapelido», ou use outro |
+| Não consigo trocar de apelido | conta com always-on prende o apelido. O SatirIRC explica o comando que solta |
+| "Não pode mandar pro canal" | o canal está moderado (+m), só pra registrados (+M), você está banido, ou não entrou (+n) |
+| "Só operador muda o assunto" | o canal tem +t. Peça pra um @ |
+| Não consigo entrar no canal | só com convite (+i), senha (+k), lotado (+l), só registrados (+R), ou ban |
+| O /som não toca | o canal está com +C, ou a pessoa não tem o som, ou desligou os sons dos outros |
+| Não vejo cor nenhuma | Opções → Aparência → Mensagens → "Mostrar as cores", ou o tema é o Monocromático |
+| «C:\bruno» saiu em negrito | use «\\»: «C:\\bruno». Ou desligue os códigos com barra em Opções → Aparência |
+| Minha tecla de macro não funciona | ela pode estar recusada (já é do programa) ou ter um alias com o mesmo nome de tecla |
+| Arquivo não sobe | precisa estar logado, e o máximo é 25 MB. Maior que isso, «/direto» |
+| Windows diz que é perigoso | é o SmartScreen. "Mais informações" → "Executar assim mesmo" |
+| Mac diz que está danificado | não está. Siga o LEIA-ME do zip (a linha do Terminal) |
+| Nada disso | botão **📣 Feedback**, com o print. Alguém lê, e às vezes conserta |
+`);
+
+  global.SatirManual = S;
+  if (typeof module !== 'undefined') module.exports = S;
+})(typeof window !== 'undefined' ? window : globalThis);

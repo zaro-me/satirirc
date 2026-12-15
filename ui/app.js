@@ -7,6 +7,7 @@
   const { ClienteIRC, minusculo, transporteElectron, transporteWebSocket } = window.SatirIRC;
   const M = window.SatirMacros;
   const SCR = window.SatirScript;
+  const F = window.SatirFormato;
   const PERS = window.SatirPersonagens;
   const SOM = window.SatirSom;
   const P = window.ponte || null;
@@ -106,7 +107,7 @@
     await armazenamento.salvar(mudancas);
   }
 
-  const semFormatacao = (t) => String(t).replace(/\x03\d{0,2}(,\d{1,2})?|[\x02\x0F\x16\x1D\x1E\x1F\x11]/g, '');
+  const semFormatacao = (t) => F.tirar(t);
   // Hora pelo fuso do sistema operacional (veja 'sistema:fuso' no main.js). Enquanto
   // não chega a resposta, usa o do Chromium.
   let fusoMin = null;
@@ -244,7 +245,12 @@
     const entrada = el('input', { class: 'entrada', type: 'text', spellcheck: 'false', maxlength: '2000', placeholder: 'Escreve aqui e aperta Enter.' });
     const topico = el('div', { class: 'topico' });
     const icone = el('span', { class: 'titulo-icone', text: '#' });
-    const j = { chave, titulo, nicks, mensagens, entrada, topico, icone, x: 0, y: 0, w: 0.6, h: 0.6, estado: 'normal', ordem: ++ordemCriacao };
+    const previa = el('div', { class: 'previa-entrada', hidden: true });
+    const botaoFormato = el('button', {
+      type: 'button', class: 'bt95 bt-formato', title: 'Cor e formatação (Ctrl+K)', text: 'A',
+      onmousedown: (e) => e.preventDefault(), onclick: () => (paleta ? fecharPaleta() : abrirPaleta(entrada, botaoFormato)),
+    });
+    const j = { chave, titulo, nicks, mensagens, entrada, topico, icone, previa, botaoFormato, x: 0, y: 0, w: 0.6, h: 0.6, estado: 'normal', ordem: ++ordemCriacao };
     const barra = el('div', { class: 'barra-titulo' },
       icone, titulo,
       el('span', { class: 'botoes-titulo' },
@@ -255,8 +261,15 @@
     j.sec = el('section', { class: 'painel janela-mdi', dataset: { chave } },
       barra, topico,
       el('div', { class: 'corpo' }, mensagens, nicks),
-      el('form', { class: 'form-entrada', autocomplete: 'off', onsubmit: (e) => { e.preventDefault(); enviarEntrada(j); } }, entrada),
+      previa,
+      el('form', { class: 'form-entrada', autocomplete: 'off', onsubmit: (e) => { e.preventDefault(); enviarEntrada(j); } }, entrada, botaoFormato),
       alca);
+    entrada.addEventListener('input', () => atualizarPrevia(entrada, previa));
+    // Botão direito no título ou no assunto: o menu da janela (com "Mudar o assunto" no canal).
+    const menuAqui = (e) => { if (e.target.closest('button')) return; e.preventDefault(); const b = buffers.get(j.chave); if (b) menuDaJanela(e, b); };
+    barra.addEventListener('contextmenu', menuAqui);
+    topico.addEventListener('contextmenu', menuAqui);
+    topico.addEventListener('dblclick', () => { const b = buffers.get(j.chave); if (b && b.tipo === 'canal') dialogoTopico(b); });
     j.sec.addEventListener('mousedown', (e) => {
       const lendo = e.target.closest('.mensagens, .nicks, .topico, input, button');
       focar(j.chave, !lendo);
@@ -600,53 +613,138 @@
     '#ffff00', '#00fc00', '#009393', '#00ffff', '#0000fc', '#ff00ff', '#7f7f7f', '#d2d2d2'];
   const URL_RE = /\b(https?:\/\/[^\s<>"'\x00-\x1f]+[^\s<>"'.,;:!?)\]}\x00-\x1f])/gi;
 
+  // Cores 0-15 por classe (o tema ajusta o tom: preto no fundo preto não rola); as estendidas
+  // (16-98) e as em hex (\x04) vão direto no estilo, com a classe "mx" pra opção de esconder cores.
+  function pintar(s, p) {
+    if (p.b) s.style.fontWeight = 'bold';
+    if (p.i) s.style.fontStyle = 'italic';
+    if (p.u || p.s) s.style.textDecoration = [p.u && 'underline', p.s && 'line-through'].filter(Boolean).join(' ');
+    if (p.mono) s.classList.add('mono');
+    let fg = p.fg, bg = p.bg;
+    if (p.rev) [fg, bg] = [bg ?? 0, fg ?? 1];
+    if (typeof fg === 'number' && fg < 16) s.classList.add('mf' + fg);
+    else if (fg != null) { const h = typeof fg === 'number' ? F.corHex(fg) : fg; if (h) { s.style.color = h; s.classList.add('mx'); } }
+    if (typeof bg === 'number' && bg < 16) s.classList.add('mb' + bg, 'com-fundo');
+    else if (bg != null) { const h = typeof bg === 'number' ? F.corHex(bg) : bg; if (h) { s.style.backgroundColor = h; s.classList.add('mx', 'com-fundo'); } }
+  }
   function formatar(texto) {
     const frag = document.createDocumentFragment();
-    const zero = { b: false, i: false, u: false, s: false, rev: false, fg: null, bg: null };
-    let st = { ...zero };
-    let buf = '';
-    const despejar = () => {
-      if (!buf) return;
-      const pedacos = buf.split(URL_RE);
-      for (let i = 0; i < pedacos.length; i++) {
-        if (!pedacos[i]) continue;
+    for (const p of F.pedacos(texto)) {
+      const partes = p.texto.split(URL_RE);
+      for (let i = 0; i < partes.length; i++) {
+        if (!partes[i]) continue;
         const ehLink = i % 2 === 1;
-        const s = el(ehLink ? 'a' : 'span', ehLink ? { href: '#', class: 'link', dataset: { url: pedacos[i] }, title: pedacos[i] } : {});
-        s.textContent = pedacos[i];
-        if (st.b) s.style.fontWeight = 'bold';
-        if (st.i) s.style.fontStyle = 'italic';
-        if (st.u || st.s) s.style.textDecoration = [st.u && 'underline', st.s && 'line-through'].filter(Boolean).join(' ');
-        let fg = st.fg, bg = st.bg;
-        if (st.rev) [fg, bg] = [bg ?? 0, fg ?? 1];
-        // Por classe, não por estilo: o tema decide o tom (preto no fundo preto não rola).
-        if (fg != null && fg < 99) s.classList.add('mf' + (fg % 16));
-        if (bg != null && bg < 99) s.classList.add('mb' + (bg % 16), 'com-fundo');
+        const s = el(ehLink ? 'a' : 'span', ehLink ? { href: '#', class: 'link', dataset: { url: partes[i] }, title: partes[i] } : {});
+        s.textContent = partes[i];
+        pintar(s, p);
         frag.append(s);
       }
-      buf = '';
-    };
-    for (let i = 0; i < texto.length; i++) {
-      const c = texto[i];
-      if (c === '\x02') { despejar(); st.b = !st.b; }
-      else if (c === '\x1D') { despejar(); st.i = !st.i; }
-      else if (c === '\x1F') { despejar(); st.u = !st.u; }
-      else if (c === '\x1E') { despejar(); st.s = !st.s; }
-      else if (c === '\x16') { despejar(); st.rev = !st.rev; }
-      else if (c === '\x0F') { despejar(); st = { ...zero }; }
-      else if (c === '\x11') { despejar(); }
-      else if (c === '\x03') {
-        despejar();
-        const m = /^(\d{1,2})(?:,(\d{1,2}))?/.exec(texto.slice(i + 1));
-        if (m) { st.fg = Number(m[1]); if (m[2] !== undefined) st.bg = Number(m[2]); i += m[0].length; }
-        else { st.fg = null; st.bg = null; }
-      } else if (c === '\x04') {
-        despejar();
-        const m = /^[0-9a-fA-F]{6}(?:,[0-9a-fA-F]{6})?/.exec(texto.slice(i + 1));
-        if (m) i += m[0].length;
-      } else buf += c;
     }
-    despejar();
     return frag;
+  }
+
+  // ---------------------------------------------------------------- cor e formatação na linha do chat
+
+  // Com a opção ligada (padrão), a linha mostra os códigos como \c4 \b etc. (dá pra ver e apagar);
+  // desligada, os atalhos põem o caractere invisível de verdade, igual o mIRC.
+  const usaBarras = () => cfg.codigosBarra !== false;
+  const COD = { cor: ['\\c', '\x03'], b: ['\\b', '\x02'], i: ['\\i', '\x1D'], u: ['\\u', '\x1F'], s: ['\\s', '\x1E'], r: ['\\r', '\x16'], o: ['\\o', '\x0F'] };
+  const cod = (k) => COD[k][usaBarras() ? 0 : 1];
+  const dois = (n) => String(n).padStart(2, '0');
+
+  function trocarTexto(input, ini, fim, novo, cursor) {
+    input.setRangeText(novo, ini, fim, 'end');
+    if (cursor != null) input.setSelectionRange(cursor, cursor);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  }
+  // Negrito, itálico...: com texto selecionado, embrulha; sem, põe o código onde está o cursor.
+  function inserirEstilo(input, k) {
+    const c = cod(k);
+    const [a, z] = [input.selectionStart, input.selectionEnd];
+    if (a !== z && k !== 'o') trocarTexto(input, a, z, c + input.value.slice(a, z) + c);
+    else trocarTexto(input, a, z, c);
+  }
+  // Cor: se o cursor está logo depois de um \c (ou \c4), completa; com seleção, embrulha e tira a cor no fim.
+  function inserirCor(input, n, fundo) {
+    const [a, z] = [input.selectionStart, input.selectionEnd];
+    const c = cod('cor');
+    const esc = c.replace(/\\/g, '\\\\');
+    const m = new RegExp(esc + '(\\d{0,2})(,\\d{0,2})?$').exec(input.value.slice(0, a));
+    if (a !== z) {
+      const abre = fundo ? `${c}99,${dois(n)}` : `${c}${dois(n)}`;
+      return trocarTexto(input, a, z, abre + input.value.slice(a, z) + c);
+    }
+    if (!fundo) {
+      if (m && !m[1] && !m[2]) return trocarTexto(input, a, a, dois(n));
+      return trocarTexto(input, a, a, c + dois(n));
+    }
+    if (m && m[1] && !m[2]) return trocarTexto(input, a, a, ',' + dois(n));
+    if (m && !m[1] && !m[2]) return trocarTexto(input, a, a, '99,' + dois(n));
+    return trocarTexto(input, a, a, `${c}99,${dois(n)}`);
+  }
+
+  // A paleta do Ctrl+K (e do botão A da linha): clique = cor da letra, botão direito = fundo.
+  let paleta = null;
+  function fecharPaleta() { if (paleta) { paleta.remove(); paleta = null; } }
+  function abrirPaleta(input, ancora, { depoisDoK = false } = {}) {
+    fecharPaleta();
+    const amostra = (n, peq) => el('button', {
+      type: 'button', class: `cor-paleta${peq ? ' peq' : ''}`, title: `${n}${n < 16 ? ' ' + F.NOMES[n] : ''} (botão direito: fundo)`,
+      style: `background:${F.corHex(n)}`, text: peq ? '' : String(n),
+      onmousedown: (e) => e.preventDefault(),
+      onclick: () => { inserirCor(input, n, false); fecharPaleta(); },
+      oncontextmenu: (e) => { e.preventDefault(); inserirCor(input, n, true); fecharPaleta(); },
+    });
+    const botao = (rotulo, titulo, k, estilo = '') => el('button', {
+      type: 'button', class: 'bt95 bt-formato-item', title: titulo, style: estilo, text: rotulo,
+      onmousedown: (e) => e.preventDefault(), onclick: () => { inserirEstilo(input, k); fecharPaleta(); },
+    });
+    const mais = el('div', { class: 'cores-mais', hidden: true }, ...Array.from({ length: 83 }, (_, i) => amostra(16 + i, true)));
+    const b = usaBarras();
+    paleta = el('div', { class: 'paleta janela95', role: 'dialog' },
+      el('div', { class: 'paleta-titulo', text: 'Clique: cor da letra · Botão direito: fundo' }),
+      el('div', { class: 'cores-basicas' }, ...Array.from({ length: 16 }, (_, i) => amostra(i))),
+      el('button', { type: 'button', class: 'bt-link', text: 'mais cores (16 a 98) ▾', onmousedown: (e) => e.preventDefault(), onclick: (e) => { mais.hidden = !mais.hidden; e.currentTarget.textContent = mais.hidden ? 'mais cores (16 a 98) ▾' : 'menos cores ▴'; } }),
+      mais,
+      el('div', { class: 'estilos-paleta' },
+        botao('N', 'Negrito (Ctrl+B)', 'b', 'font-weight:bold'), botao('I', 'Itálico (Ctrl+I)', 'i', 'font-style:italic'),
+        botao('S', 'Sublinhado (Ctrl+U)', 'u', 'text-decoration:underline'), botao('T', 'Tachado', 's', 'text-decoration:line-through'),
+        botao('⇆', 'Inverte letra e fundo (Ctrl+R)', 'r'), botao('Normal', 'Volta tudo ao normal (Ctrl+O)', 'o')),
+      el('div', { class: 'paleta-dica', text: b
+        ? 'Na linha: \\c4 cor · \\c4,1 cor e fundo · \\b negrito · \\i itálico · \\u sublinhado · \\s tachado · \\o normal · \\\\ barra'
+        : 'Os códigos vão invisíveis na linha (opção desligada em Opções → Aparência).' }));
+    document.body.append(paleta);
+    const r = (ancora || input).getBoundingClientRect();
+    const w = paleta.offsetWidth, h = paleta.offsetHeight;
+    paleta.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, depoisDoK ? r.left + 20 : r.right - w)) + 'px';
+    paleta.style.top = Math.max(4, r.top - h - 4) + 'px';
+    const fora = (e) => { if (paleta && !paleta.contains(e.target) && e.target !== ancora) { fecharPaleta(); document.removeEventListener('mousedown', fora, true); } };
+    setTimeout(() => document.addEventListener('mousedown', fora, true), 0);
+  }
+
+  // Prévia em cima da linha, quando ela tem código de cor (\c4 ou o invisível).
+  function atualizarPrevia(input, previa) {
+    const v = input.value;
+    const comCodigo = usaBarras() ? F.temBarras(v) || F.temCodigo(v) : F.temCodigo(v);
+    previa.hidden = !comCodigo;
+    if (comCodigo) previa.replaceChildren(el('span', { class: 'rotulo-previa', text: 'prévia: ' }), formatar(usaBarras() ? F.deBarras(v) : v));
+  }
+
+  // Atalhos de formatação (os do mIRC) em qualquer caixa de texto que aceite cor.
+  function teclaDeFormato(e, input) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return false;
+    const k = { KeyB: 'b', KeyI: 'i', KeyU: 'u', KeyO: 'o', KeyR: 'r' }[e.code];
+    if (k) { e.preventDefault(); inserirEstilo(input, k); return true; }
+    if (e.code === 'KeyK') { e.preventDefault(); trocarTexto(input, input.selectionStart, input.selectionEnd, cod('cor')); abrirPaleta(input, input, { depoisDoK: true }); return true; }
+    return false;
+  }
+
+  // Minha cor (Opções → Aparência → Minhas mensagens), só no que eu escrevo.
+  function comMinhaCor(texto) {
+    const p = F.prefixo({ fg: cfg.minhaCor, bg: cfg.meuFundo, negrito: cfg.meuNegrito });
+    if (!p || /^[\x02\x03\x04\x0F\x16]/.test(texto)) return texto;
+    return p + texto;
   }
 
   function corNick(nick) {
@@ -1152,7 +1250,11 @@
         ...[...buffers.values()].slice(0, 30).map((b, i) => [`${i < 9 ? i + 1 + '  ' : ''}${b.tipo === 'status' ? 'Status: ' + b.rede.def.nome : b.nome}`, () => abrir(b.chave), { marcado: () => b.chave === focoChave }]),
       ]],
       ['Ajuda', [
-        ['Comandos e atalhos', () => popupAjuda(), { atalho: 'F1' }],
+        ['Manual do SatirIRC (a wiki)...', () => abrirManual(), { atalho: 'F1' }],
+        ['Comandos e atalhos (resumo)', () => popupAjuda()],
+        ['Manual: cores e formatação', () => abrirManual('cores')],
+        ['Manual: dono de canal', () => abrirManual('dono-de-canal')],
+        ['Manual: NickServ, ChanServ e cia.', () => abrirManual('servicos')],
         ['Mandar feedback (bug, ideia, xingamento)...', () => abrirFeedback()],
         ['Procurar versão nova...', () => procurarAtualizacao()],
         ['Aviso: só pra maiores de 18', () => mostrarAvisoDeIdade()],
@@ -1212,7 +1314,7 @@
       sep(),
       botaoFerramenta('bt-modo', '☾', 'Escuro', '', alternarModo),
       botaoFerramenta('bt-feedback', '📣', 'Feedback', 'Deu pau? Quer alguma coisa nova? Manda pro Zaro (com print da tela)', () => abrirFeedback()),
-      botaoFerramenta('bt-ajuda', '?', 'Ajuda', 'Comandos e atalhos (F1)', () => popupAjuda(), false),
+      botaoFerramenta('bt-ajuda', '?', 'Ajuda', 'Manual do SatirIRC (F1)', () => abrirManual(), false),
     );
     aplicarModo(temaAtual());
   }
@@ -2118,7 +2220,7 @@
       classe: 'central',
       corpo: el('div', {},
         souOp ? null : el('p', { class: 'aviso-inline', text: 'Você não é @ aqui, então só dá pra olhar. Pedir não custa.' }),
-        el('label', { class: 'campo' }, el('span', { text: 'Assunto:' }), el('input', { type: 'text', name: 'topico', value: semFormatacao(c.topico || ''), maxlength: '390', ...(souOp || !c.modos.includes('t') ? {} : { disabled: true }) })),
+        el('label', { class: 'campo' }, el('span', { text: usaBarras() ? 'Assunto (cor: \\c4 · negrito: \\b):' : 'Assunto:' }), el('input', { type: 'text', name: 'topico', value: usaBarras() ? F.paraBarras(c.topico || '') : (c.topico || ''), maxlength: '780', spellcheck: 'false', ...(souOp || !c.modos.includes('t') ? {} : { disabled: true }) })),
         el('fieldset', {}, el('legend', { text: 'Bans' }), listaBans,
           souOp ? el('div', { class: 'novo-canal' }, el('input', { type: 'text', name: 'novoBan', placeholder: 'apelido ou máscara (ex.: Fulano!*@*)' }),
             el('button', { type: 'button', class: 'bt95', text: 'Banir', onclick: (e) => { const v = e.target.previousElementSibling.value.trim(); if (v) { r.irc.enviar(`MODE ${c.nome} +b ${v.includes('!') || v.includes('@') ? v : v + '!*@*'}`); e.target.previousElementSibling.value = ''; } } })) : null),
@@ -2134,7 +2236,8 @@
     r.central = null;
     if (res.botao !== 'ok') return;
     const v = res.campos;
-    if (v.topico !== undefined && v.topico !== semFormatacao(c.topico || '') && (souOp || !c.modos.includes('t'))) r.irc.topico(c.nome, v.topico);
+    const novoAssunto = v.topico === undefined ? undefined : (usaBarras() ? F.deBarras(v.topico) : v.topico);
+    if (novoAssunto !== undefined && novoAssunto !== (c.topico || '') && (souOp || !c.modos.includes('t'))) r.irc.topico(c.nome, novoAssunto);
     if (!souOp) return;
     let mais = '', menos = '';
     const args = [];
@@ -2586,7 +2689,8 @@
       autoAusenteMin: Math.max(0, Number(v.auto) || 0), nickAusente: v.trocarNick, anunciarAusencia: v.anunciar,
       modem: v.modem, som: v.som, somModem: v.somModem, somBip: v.somBip, bipeOnde: v.bipeOnde || 'tudo', sonsDosOutros: v.sonsDosOutros, modo: TEMAS[v.modo] ? v.modo : 'claro', ...(TEMAS[v.modo] && ehEscuro(v.modo) ? { ultimoEscuro: v.modo } : {}), tamLetra: Math.min(24, Math.max(11, Number(v.tamLetra) || 14)),
       corMeuNick: v.usarCorMeuNick ? v.corMeuNick : '', coresNicks: v.coresNicks || 'cores', coresMirc: v.coresMirc, esconderEntradas: !v.verEntradas,
-      formatoHora: v.formatoHora || 'hm', fonteChat: v.fonteChat || '',
+      formatoHora: v.formatoHora || 'hm', fonteChat: v.fonteChat || '', codigosBarra: v.codigosBarra,
+      minhaCor: v.minhaCor === '' || v.minhaCor === undefined ? null : Number(v.minhaCor), meuFundo: v.meuFundo === '' || v.meuFundo === undefined ? null : Number(v.meuFundo), meuNegrito: !!v.meuNegrito,
       esconderArvore: !v.verArvore, esconderAbas: !v.verAbas, esconderNicks: !v.verNicks, autoOrganizar: v.autoOrganizar, abrirPvSozinho: v.abrirPv, salvarPvs: v.salvarPvs,
       historicoCanal: Math.min(100, Math.max(0, Number(v.historicoCanal) || 0)),
       ...('bandeja' in v ? { fecharPraBandeja: v.bandeja } : {}),
@@ -2635,9 +2739,32 @@
           radio('formatoHora', 'hms', '[16:20:42]', cfg.formatoHora === 'hms'),
           radio('formatoHora', 'nenhuma', 'sem hora', cfg.formatoHora === 'nenhuma')),
         check('coresMirc', 'Mostrar as cores que o pessoal manda (códigos do mIRC)', cfg.coresMirc !== false),
+        check('codigosBarra', 'Cor com barra na linha do chat: \\c4 vermelho, \\c4,1 no fundo preto, \\b negrito, \\i itálico (\\\\ pra escrever uma barra)', cfg.codigosBarra !== false),
         check('verEntradas', 'Mostrar quem entra e sai dos canais', cfg.esconderEntradas !== true)),
+      paginaMinhaCor(),
       paginaFundo(),
       el('p', { class: 'dica', text: 'O botão Escuro da barra alterna entre o Claro e o último tema escuro que você usou.' }));
+  }
+
+  // "Minha cor": tudo o que eu escrever sai nessa cor (igual os scripts de mIRC faziam).
+  function paginaMinhaCor() {
+    const opcoes = (atual, nenhuma) => [el('option', { value: '', text: nenhuma, selected: !Number.isInteger(atual) }),
+      ...F.NOMES.map((n, i) => el('option', { value: String(i), text: `${i} ${n}`, selected: atual === i, style: `background:${F.corHex(i)};color:${[0, 8, 9, 11, 15].includes(i) ? '#000' : '#fff'}` }))];
+    const letra = el('select', { name: 'minhaCor' }, ...opcoes(cfg.minhaCor, 'a normal'));
+    const fundo = el('select', { name: 'meuFundo' }, ...opcoes(cfg.meuFundo, 'nenhum'));
+    const negrito = el('input', { type: 'checkbox', name: 'meuNegrito', checked: !!cfg.meuNegrito });
+    const exemplo = el('span', { class: 'exemplo-minha-cor' });
+    const previa = () => {
+      const n = (s) => (s.value === '' ? null : Number(s.value));
+      exemplo.replaceChildren(formatar(F.prefixo({ fg: n(letra), bg: n(fundo), negrito: negrito.checked }) + 'Bom dia, grupo! Já tomou seu café com ódio?'));
+    };
+    for (const x of [letra, fundo, negrito]) x.addEventListener('change', previa);
+    previa();
+    return el('fieldset', {}, el('legend', { text: 'Minhas mensagens' }),
+      el('div', { class: 'linha-som' }, el('span', { text: 'Cor da letra:' }), letra, el('span', { text: 'Fundo:' }), fundo,
+        el('label', { class: 'check' }, negrito, ' Negrito')),
+      el('div', { class: 'linha-som' }, el('span', { text: 'Fica assim:' }), exemplo),
+      el('p', { class: 'dica', text: 'Vale pro que você escreve na caixa de texto e no /me (macro e alias saem como estão). Cor dentro da mensagem (\\c) ganha da sua.' }));
   }
 
   function paginaFundo() {
@@ -2729,9 +2856,11 @@
   const TECLAS_DA_CASA = {
     F1: 'é a Ajuda',
     'Alt+O': 'abre as Opções', 'Alt+M': 'abre os Macros', 'Alt+P': 'abre os Personagens', 'Alt+R': 'abre o editor de script', 'Alt+F4': 'fecha o programa',
-    'Ctrl+K': 'é a cor', 'Ctrl+B': 'é o negrito', 'Ctrl+C': 'é copiar', 'Ctrl+V': 'é colar', 'Ctrl+X': 'é recortar',
+    'Ctrl+K': 'é a cor', 'Ctrl+B': 'é o negrito', 'Ctrl+I': 'é o itálico', 'Ctrl+U': 'é o sublinhado', 'Ctrl+O': 'volta a letra ao normal',
+    'Ctrl+C': 'é copiar', 'Ctrl+V': 'é colar', 'Ctrl+X': 'é recortar',
     'Ctrl+A': 'é selecionar tudo', 'Ctrl+Z': 'é desfazer', 'Ctrl+Y': 'é refazer', 'Ctrl+Shift+Z': 'é refazer',
-    'Ctrl+R': 'recarrega a janela', 'Ctrl+W': 'fecha coisa', 'Ctrl+Q': 'sai do programa no Mac', 'Ctrl+H': 'esconde o programa no Mac', 'Ctrl+M': 'minimiza no Mac',
+    'Ctrl+R': 'é o inverter (letra e fundo)', 'Ctrl+W': 'fecha coisa',
+ 'Ctrl+Q': 'sai do programa no Mac', 'Ctrl+H': 'esconde o programa no Mac', 'Ctrl+M': 'minimiza no Mac',
     'Ctrl+Shift+I': 'é a ferramenta de programador',
   };
   // Devolve o motivo de não poder, ou null se pode.
@@ -3130,15 +3259,19 @@
     ['/canais', 'lista de canais da rede'],
     ['/ns ... · /cs ...', 'fala com o NickServ / ChanServ'],
     ['/say texto · /echo texto', 'fala o texto como está · escreve só na sua tela'],
+    ['\\c4,1 \\b \\i \\u \\s \\o', 'cor (letra,fundo), negrito, itálico, sublinhado, tachado, normal. Ou Ctrl+K e o botão A'],
+    ['/assunto', 'muda o assunto do canal (ou botão direito no título da janela)'],
     ['/alias nome comandos', 'cria um comando seu (Alt+R abre o editor de script, igual o mIRC)'],
     ['/clear', 'limpa a janela'],
     ['/quote LINHA', 'comando IRC cru'],
   ];
   const ATALHOS = [
-    ['Ctrl+Tab', 'próxima janela'], ['Ctrl+1 a 4', 'pula pro painel'], ['F1', 'esta ajuda'], ['F2 a F12, Ctrl/Alt+tecla', 'seus macros e aliases de tecla'],
+    ['Ctrl+Tab', 'próxima janela'], ['Ctrl+1 a 9', 'pula pra 1ª, 2ª... janela da árvore'], ['F1', 'o manual completo'], ['F2 a F12, Ctrl/Alt+tecla', 'seus macros e aliases de tecla'],
     ['Alt+R', 'editor de script (aliases e macros)'],
     ['Alt+O / Alt+M / Alt+P', 'opções / macros / personagens'], ['Tab', 'completa apelido'], ['↑ ↓', 'repete o que você escreveu'],
-    ['Ctrl+K / Ctrl+B', 'cor / negrito (códigos do mIRC)'], ['Ctrl + / Ctrl -', 'letra maior / menor'],
+    ['Ctrl+K', 'cor (abre a paleta: clique = letra, botão direito = fundo)'], ['Ctrl+B / I / U / R / O', 'negrito / itálico / sublinhado / inverte / normal'],
+    ['Ctrl + / Ctrl -', 'letra maior / menor'],
+
   ];
   function popupAjuda() {
     modal({
@@ -3148,10 +3281,176 @@
         el('p', { text: 'Escreve e aperta Enter. Clica numa conversa na árvore ou nas abas pra abrir a janela dela. As janelas se arrastam pela barra de título e mudam de tamanho pelo canto de baixo. O botão Organizar arruma tudo de uma vez (cascata, lado a lado, grade, canal + conversas). Dois cliques num apelido abre conversa privada; botão direito mostra mais opções.' }),
         el('fieldset', {}, el('legend', { text: 'Comandos' }), el('table', {}, AJUDA.map(([c, d]) => el('tr', {}, el('td', {}, el('code', { text: c })), el('td', { text: d }))))),
         el('fieldset', {}, el('legend', { text: 'Atalhos' }), el('table', {}, ATALHOS.map(([c, d]) => el('tr', {}, el('td', {}, el('code', { text: c })), el('td', { text: d })))))),
-      botoes: [{ texto: 'Entendi', valor: 'ok', primario: true }],
+      botoes: [{ texto: 'Abrir o manual completo', valor: 'manual' }, { texto: 'Entendi', valor: 'ok', primario: true }],
       cancelar: 'ok',
+    }).then((r) => { if (r && r.botao === 'manual') abrirManual(); });
+  }
+  // ---------------------------------------------------------------- o Manual (a wiki do Satirzinho)
+
+  const semAcento = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  // «código», **negrito**, *itálico*, [[id|link]], [^1] nota
+  const INLINE_RE = /«([^»]*)»|\*\*([^*]+)\*\*|\*([^*\s][^*]*?)\*|\[\[([^|\]]+)\|([^\]]+)\]\]|\[\^(\d+)\]/g;
+  function manualInline(texto, ir) {
+    const out = [];
+    let ult = 0;
+    for (const m of texto.matchAll(INLINE_RE)) {
+      if (m.index > ult) out.push(texto.slice(ult, m.index));
+      if (m[1] !== undefined) out.push(el('code', { text: m[1] }));
+      else if (m[2] !== undefined) out.push(el('b', {}, ...manualInline(m[2], ir)));
+      else if (m[3] !== undefined) out.push(el('i', {}, ...manualInline(m[3], ir)));
+      else if (m[4] !== undefined) out.push(el('a', { href: '#', class: 'link-manual', text: m[5], dataset: { secao: m[4] }, onclick: (e) => { e.preventDefault(); ir(m[4]); } }));
+      else out.push(el('sup', { class: 'nota-ref', text: m[6] }));
+      ult = m.index + m[0].length;
+    }
+    if (ult < texto.length) out.push(texto.slice(ult));
+    return out;
+  }
+  // Divide a linha da tabela pelos "|" de fora do «código» e do [[link|texto]].
+  function celulas(linha) {
+    const cs = [];
+    let atual = '', em = 0;
+    const s = linha.trim().replace(/^\||\|$/g, '');
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === '«' || (c === '[' && s[i + 1] === '[')) em++;
+      if ((c === '»' || (c === ']' && s[i - 1] === ']')) && em > 0) em--;
+      if (c === '|' && em === 0) { cs.push(atual.trim()); atual = ''; } else atual += c;
+    }
+    cs.push(atual.trim());
+    return cs;
+  }
+  function tabelaDeCores() {
+    const contraste = (h) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140 ? '#000' : '#fff'; };
+    return el('div', { class: 'tabela-cores' }, ...Array.from({ length: 99 }, (_, n) => {
+      const h = n === 99 ? null : F.corHex(n);
+      return el('div', { class: 'cor-manual', style: `background:${h};color:${contraste(h)}`, title: n < 16 ? `${n} ${F.NOMES[n]}` : String(n) },
+        el('b', { text: String(n) }), n < 16 ? el('span', { text: F.NOMES[n] }) : null);
+    }), el('div', { class: 'cor-manual cor-99', title: '99: a cor normal' }, el('b', { text: '99' }), el('span', { text: 'a normal' })));
+  }
+  function renderSecao(s, ir) {
+    const art = el('article', { class: 'secao-manual' }, el('h2', { text: s.titulo }));
+    const notas = [];
+    const linhas = s.texto.replace(/^\n+|\s+$/g, '').split('\n');
+    let par = [], lista = null, tabela = null, epigrafe = null;
+    const fecharTudo = () => {
+      if (par.length) { art.append(el('p', {}, ...manualInline(par.join(' '), ir))); par = []; }
+      if (lista) { art.append(lista); lista = null; }
+      if (tabela) { art.append(el('div', { class: 'rolar-tabela' }, tabela)); tabela = null; }
+      if (epigrafe) { art.append(epigrafe); epigrafe = null; }
+    };
+    for (let i = 0; i < linhas.length; i++) {
+      const l = linhas[i];
+      if (l.trim() === '<<<') {
+        fecharTudo();
+        const bloco = [];
+        while (++i < linhas.length && linhas[i].trim() !== '>>>') bloco.push(linhas[i]);
+        art.append(el('pre', { class: 'codigo-manual', text: bloco.join('\n') }));
+      } else if (!l.trim()) fecharTudo();
+      else if (l.startsWith('### ')) { fecharTudo(); art.append(el('h3', {}, ...manualInline(l.slice(4), ir))); }
+      else if (l.startsWith('## ')) { fecharTudo(); art.append(el('h3', {}, ...manualInline(l.slice(3), ir))); }
+      else if (l.startsWith('> ')) {
+        if (!epigrafe) { fecharTudo(); epigrafe = el('blockquote', { class: 'epigrafe' }); }
+        epigrafe.append(el('div', {}, ...manualInline(l.slice(2), ir)));
+      } else if (/^\[\^\d+\]: /.test(l)) { fecharTudo(); const m = /^\[\^(\d+)\]: (.*)$/.exec(l); notas.push([m[1], m[2]]); }
+      else if (l.trim() === '{{cores}}') { fecharTudo(); art.append(tabelaDeCores()); }
+      else if (l.startsWith('|')) {
+        if (/^\|[\s|:-]+\|$/.test(l.trim())) continue;
+        if (!tabela) { fecharTudo(); tabela = el('table', { class: 'tabela-manual' }); tabela.append(el('tr', {}, ...celulas(l).map((c) => el('th', {}, ...manualInline(c, ir))))); }
+        else tabela.append(el('tr', {}, ...celulas(l).map((c) => el('td', {}, ...manualInline(c, ir)))));
+      } else if (l.startsWith('- ')) {
+        if (par.length || tabela || epigrafe) { const lst = lista; lista = null; fecharTudo(); lista = lst; }
+        if (!lista) lista = el('ul');
+        lista.append(el('li', {}, ...manualInline(l.slice(2), ir)));
+      } else {
+        if (lista || tabela || epigrafe) fecharTudo();
+        par.push(l.trim());
+      }
+    }
+    fecharTudo();
+    if (notas.length) art.append(el('ol', { class: 'notas-manual' }, ...notas.map(([n, t]) => el('li', { value: n }, ...manualInline(t, ir)))));
+    return art;
+  }
+  // Pinta as ocorrências da busca dentro do artigo (só nos textos, sem mexer na estrutura).
+  function marcarBusca(raiz, termo) {
+    if (!termo) return null;
+    const alvo = semAcento(termo);
+    const andar = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+    const nos = [];
+    while (andar.nextNode()) nos.push(andar.currentNode);
+    let primeira = null;
+    for (const no of nos) {
+      const t = no.nodeValue, base = semAcento(t);
+      // semAcento mantém o tamanho do texto (só tira os acentos combinados), então os índices batem.
+      if (base.length !== t.length) continue;
+      let i = base.indexOf(alvo);
+      if (i < 0) continue;
+      const frag = document.createDocumentFragment();
+      let ult = 0;
+      while (i >= 0) {
+        frag.append(t.slice(ult, i));
+        const mk = el('mark', { text: t.slice(i, i + alvo.length) });
+        if (!primeira) primeira = mk;
+        frag.append(mk);
+        ult = i + alvo.length;
+        i = base.indexOf(alvo, ult);
+      }
+      frag.append(t.slice(ult));
+      no.replaceWith(frag);
+    }
+    return primeira;
+  }
+
+  function abrirManual(inicial) {
+    const SECOES = window.SatirManual || [];
+    if (!SECOES.length) return popupAjuda();
+    const indice = el('nav', { class: 'indice-manual' });
+    const leitura = el('div', { class: 'leitura-manual', tabindex: '0' });
+    const busca = el('input', { type: 'search', class: 'busca-manual', placeholder: 'Procurar no manual...', spellcheck: 'false' });
+    const contagem = el('div', { class: 'dica contagem-manual' });
+    let atual = SECOES.find((s) => s.id === inicial) ? inicial : SECOES[0].id;
+    const casa = (s, q) => !q || semAcento(s.titulo + '\n' + s.texto).includes(q);
+    function mostrarIndice() {
+      const q = semAcento(busca.value.trim());
+      const achadas = SECOES.filter((s) => casa(s, q));
+      contagem.textContent = q ? (achadas.length ? `${achadas.length} ${achadas.length === 1 ? 'seção fala' : 'seções falam'} disso` : 'Nada. Nem o Satirzinho sabe.') : '';
+      const grupos = [];
+      for (const s of achadas) { let g = grupos.find((x) => x[0] === s.grupo); if (!g) grupos.push(g = [s.grupo, []]); g[1].push(s); }
+      indice.replaceChildren(...grupos.flatMap(([g, ss]) => [el('div', { class: 'grupo-manual', text: g }),
+        ...ss.map((s) => el('a', { href: '#', class: `item-manual${s.id === atual ? ' atual' : ''}`, text: s.titulo, dataset: { secao: s.id }, onclick: (e) => { e.preventDefault(); ir(s.id); } }))]));
+      return achadas;
+    }
+    function ir(id) {
+      const s = SECOES.find((x) => x.id === id);
+      if (!s) return;
+      atual = id;
+      leitura.replaceChildren(renderSecao(s, ir));
+      leitura.scrollTop = 0;
+      const mk = marcarBusca(leitura, busca.value.trim());
+      if (mk) mk.scrollIntoView({ block: 'center' });
+      mostrarIndice();
+    }
+    busca.addEventListener('input', () => {
+      const achadas = mostrarIndice();
+      if (achadas.length && !achadas.some((s) => s.id === atual)) ir(achadas[0].id);
+      else ir(atual);
+    });
+    busca.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const achadas = SECOES.filter((s) => casa(s, semAcento(busca.value.trim())));
+      if (achadas.length) ir(achadas[(achadas.findIndex((s) => s.id === atual) + 1) % achadas.length].id);
+    });
+    ir(atual);
+    return modal({
+      titulo: 'Manual do SatirIRC: a wiki do Satirzinho',
+      classe: 'manual',
+      corpo: el('div', { class: 'corpo-manual' }, el('div', { class: 'lado-manual' }, busca, contagem, indice), leitura),
+      botoes: [{ texto: 'Fechar', valor: 'ok', primario: true }],
+      cancelar: 'ok',
+      aoAbrir: () => setTimeout(() => busca.focus(), 30),
     });
   }
+
   function popupSobre() {
     modal({
       titulo: 'Sobre o SatirIRC',
@@ -3181,10 +3480,66 @@
       itens.push([b.rede.irc.conectado ? 'Desconectar' : 'Conectar', () => (b.rede.irc.conectado ? desconectarRede(b.rede) : conectarRede(b.rede.id, { manual: true }))]);
       if (!b.rede.def.padrao) itens.push(['Fechar esta rede', () => fecharRede(b.rede)]);
     } else {
+      if (b.tipo === 'canal' && b.rede.irc.canal(b.nome)) {
+        const pode = podeMudarAssunto(b);
+        itens.push([pode ? 'Mudar o assunto...' : 'Mudar o assunto (só operador, +t)', () => dialogoTopico(b), { se: () => pode }]);
+        itens.push(['Copiar o assunto', () => navigator.clipboard.writeText(semFormatacao((b.rede.irc.canal(b.nome) || {}).topico || ''))]);
+        itens.push(['Central do canal...', () => { abrir(b.chave); centralDoCanal(); }]);
+        itens.push('-');
+      }
       if (b.tipo === 'canal' && !b.ativoNoCanal && b.rede.irc.registrado) itens.push(['Entrar de novo', () => b.rede.irc.entrar(b.nome)]);
       itens.push([b.tipo === 'canal' ? 'Sair do canal' : 'Fechar a conversa', () => fecharBuffer(b.chave)]);
     }
     abrirMenuFlutuante(e.clientX, e.clientY, itens, b.tipo === 'status' ? b.rede.def.nome : b.nome);
+  }
+
+  // ---------------------------------------------------------------- assunto (tópico) do canal
+
+  function podeMudarAssunto(b) {
+    const c = b && b.tipo === 'canal' && b.rede.irc.canal(b.nome);
+    if (!c) return false;
+    const meu = c.nicks.get(minusculo(b.rede.irc.nick));
+    return !!(meu && /[~&@%]/.test(meu.prefixos)) || !(c.modos || '').includes('t');
+  }
+  const bytes = (t) => new TextEncoder().encode(t).length;
+
+  async function dialogoTopico(b) {
+    if (!b || b.tipo !== 'canal') return aviso('Assunto é coisa de canal.', 'erro');
+    const c = b.rede.irc.canal(b.nome);
+    if (!c) return aviso('Você não está nesse canal.', 'erro');
+    if (!podeMudarAssunto(b)) return aviso(`Só operador muda o assunto de ${b.nome} (o canal está com +t).`, 'erro');
+    const max = Number(b.rede.irc.isupport.TOPICLEN) || 390;
+    const atual = c.topico || '';
+    const deCampo = (v) => (usaBarras() ? F.deBarras(v) : v);
+    const inp = el('input', { type: 'text', name: 'topico', value: usaBarras() ? F.paraBarras(atual) : atual, maxlength: String(max * 2), spellcheck: 'false', class: 'campo-topico' });
+    const previa = el('div', { class: 'previa-topico afundado' });
+    const conta = el('small', { class: 'dica conta-topico' });
+    const atualizar = () => {
+      const t = deCampo(inp.value);
+      previa.replaceChildren(t ? formatar(t) : el('i', { text: '(sem assunto)' }));
+      const n = bytes(t);
+      conta.textContent = `${n} de ${max} letras${n > max ? ': grande demais, o servidor corta o fim' : ''}`;
+      conta.classList.toggle('estourou', n > max);
+    };
+    inp.addEventListener('input', atualizar);
+    inp.addEventListener('keydown', (e) => teclaDeFormato(e, inp));
+    const bt = el('button', { type: 'button', class: 'bt95 bt-formato', text: 'A', title: 'Cor e formatação (Ctrl+K)', onmousedown: (e) => e.preventDefault(), onclick: () => (paleta ? fecharPaleta() : abrirPaleta(inp, bt)) });
+    atualizar();
+    const res = await modal({
+      titulo: `Assunto de ${b.nome}`,
+      classe: 'dialogo-topico',
+      corpo: el('div', {},
+        el('label', { class: 'campo' }, el('span', { text: usaBarras() ? 'Novo assunto (cor: \\c4 ou \\c4,1 · negrito: \\b · itálico: \\i · ou o botão A):' : 'Novo assunto (Ctrl+K cor, Ctrl+B negrito, ou o botão A):' }),
+          el('span', { class: 'linha-tecla' }, inp, bt)),
+        el('div', { class: 'rotulo', text: 'Vai ficar assim:' }), previa, conta),
+      botoes: [{ texto: 'Mudar', valor: 'ok', primario: true }, { texto: 'Apagar o assunto', valor: 'apagar' }, { texto: 'Cancelar', valor: 'cancelar' }],
+      aoAbrir: () => setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 40),
+    });
+    fecharPaleta();
+    if (res.botao === 'apagar') { b.rede.irc.topico(b.nome, ''); return; }
+    if (res.botao !== 'ok') return;
+    const novo = deCampo(res.campos.topico);
+    if (novo !== atual) b.rede.irc.topico(b.nome, novo);
   }
 
   function menuDoNick(e, nick) {
@@ -3444,7 +3799,9 @@
     msg: (a) => { if (a.length < 2) return info(alvoAtual(), 'Uso: /msg apelido texto'); const r = redeAtual(); r.irc.mensagem(a[0], a.slice(1).join(' ')); if (!r.irc.ehCanal(a[0])) abrirPv(r, a[0]); },
     query: (a) => { if (!a[0]) return info(alvoAtual(), 'Uso: /query apelido'); const r = redeAtual(); abrirPv(r, a[0]); if (a[1]) r.irc.mensagem(a[0], a.slice(1).join(' ')); },
     notice: (a) => { if (a.length < 2) return info(alvoAtual(), 'Uso: /notice alvo texto'); redeAtual().irc.mensagem(a[0], a.slice(1).join(' '), 'notice'); },
-    me: (_a, resto) => { const b = conversaAtual(); if (b && resto) b.rede.irc.acao(b.nome, resto); },
+    me: (_a, resto) => { const b = conversaAtual(); if (b && resto) b.rede.irc.acao(b.nome, ctxDigitado ? comMinhaCor(resto) : resto); },
+    cores: () => { const b = alvoAtual(); const j = b && janelas.get(b.chave); if (j) abrirPaleta(j.entrada, j.botaoFormato); },
+    assunto: () => { const b = conversaAtual(); if (b) dialogoTopico(b); },
     // /say: fala o texto como está, mesmo começando com / (é o que os aliases usam).
     say: (_a, resto) => {
       const b = conversaAtual();
@@ -3631,9 +3988,12 @@
     info(b, `${atual ? 'Trocado' : 'Criado'}: ${nova}`);
   }
 
+  let ctxDigitado = false; // a linha veio da caixa de texto (pra "minha cor" não pintar macro nem alias)
   function processar(texto, b, exec) {
     if (!texto.trim()) return;
     ctxBuffer = b || bufferFoco();
+    // \c4 \b \i... viram os códigos de verdade (menos no /quote e /alias, que vão como estão).
+    if (usaBarras() && !/^\/(quote|raw|alias|!alias)\b/i.test(texto)) texto = F.deBarras(texto);
     try {
       if (texto.startsWith('/') && !texto.startsWith('//')) {
         const [cmd, ...args] = texto.slice(1).split(' ');
@@ -3660,7 +4020,8 @@
       const alvo = conversaAtual();
       if (!alvo) return;
       if (!alvo.rede.irc.registrado) { info(alvo, 'Não está conectado. Espera reconectar.', 'erro'); return; }
-      alvo.rede.irc.mensagem(alvo.nome, texto.startsWith('//') ? texto.slice(1) : texto);
+      const fala = texto.startsWith('//') ? texto.slice(1) : texto;
+      alvo.rede.irc.mensagem(alvo.nome, ctxDigitado ? comMinhaCor(fala) : fala);
     } finally {
       ctxBuffer = null;
     }
@@ -3673,10 +4034,13 @@
     const texto = p.entrada.value;
     p.entrada.value = '';
     p.posHist = -1;
+    if (p.previa) p.previa.hidden = true;
+    fecharPaleta();
     if (texto.trim()) { historico.unshift(texto); historico.length = Math.min(historico.length, 100); }
     const b = buffers.get(p.chave);
     if (!b) return;
-    processar(texto, b);
+    ctxDigitado = true;
+    try { processar(texto, b); } finally { ctxDigitado = false; }
   }
 
   function ligarTeclado(entrada, p) {
@@ -3686,10 +4050,12 @@
         e.preventDefault();
         p.posHist = Math.min((p.posHist ?? -1) + 1, historico.length - 1);
         entrada.value = historico[p.posHist];
+        if (p.previa) atualizarPrevia(entrada, p.previa);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         p.posHist = Math.max((p.posHist ?? -1) - 1, -1);
         entrada.value = p.posHist < 0 ? '' : historico[p.posHist];
+        if (p.previa) atualizarPrevia(entrada, p.previa);
       } else if (e.key === 'Tab' && !e.ctrlKey) {
         e.preventDefault();
         const b = buffers.get(p.chave);
@@ -3708,8 +4074,8 @@
         entrada.value = entrada.value.slice(0, completar.inicio) + nick + entrada.value.slice(completar.fim);
         completar.fim = completar.inicio + nick.length;
         entrada.setSelectionRange(completar.fim, completar.fim);
-      } else if (e.key === 'k' && e.ctrlKey) { e.preventDefault(); inserir(entrada, '\x03'); }
-      else if (e.key === 'b' && e.ctrlKey) { e.preventDefault(); inserir(entrada, '\x02'); }
+      } else if (teclaDeFormato(e, entrada)) { completar = null; }
+      else if (e.key === 'Escape' && paleta) { fecharPaleta(); }
       else completar = null;
     });
   }
@@ -3725,7 +4091,7 @@
     if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(e.key)) { const b = [...buffers.values()][Number(e.key) - 1]; if (b) { e.preventDefault(); abrir(b.chave); } return; }
     if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) { e.preventDefault(); tamanhoLetra(1); return; }
     if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); tamanhoLetra(-1); return; }
-    if (e.key === 'F1') { e.preventDefault(); popupAjuda(); return; }
+    if (e.key === 'F1') { e.preventDefault(); abrirManual(); return; }
     if (e.altKey && minusculo(e.key) === 'o') { e.preventDefault(); dialogoOpcoes(); return; }
     if (e.altKey && minusculo(e.key) === 'm') { e.preventDefault(); dialogoMacros(); return; }
     if (e.altKey && minusculo(e.key) === 'p') { e.preventDefault(); dialogoPersonagens(); return; }
@@ -4061,7 +4427,8 @@
     if (!janelas.size) abrir(st0.chave);
     const f = cfg.foco && redes.has(cfg.foco.rede) && acharBuffer(redes.get(cfg.foco.rede), cfg.foco.tipo === 'status' ? '*status*' : cfg.foco.nome);
     if (f && janelas.has(f.chave)) focar(f.chave); else focarOutra();
-    linha(statusDe(redes.get('satirismo')), { tipo: 'eu', texto: `SatirIRC ${VERSAO_APP}: o cliente de IRC oficial do Satirismo. F1 mostra os comandos.` });
+    linha(statusDe(redes.get('satirismo')), { tipo: 'eu', texto: `SatirIRC ${VERSAO_APP}: o cliente de IRC oficial do Satirismo. F1 abre o manual.` });
+
     if (!cfg.maior18) await avisoDeIdade();
     if (!cfg.nick) await assistente();
     if (!cfg.macros) await salvarCfg({ macros: MACROS_INICIAIS });
@@ -4073,7 +4440,7 @@
     dialogoNerd, importarHalloy, servidoresDoHalloy, lerToml, avancadoDe,
     redes, buffers, janelas, cfg: () => cfg, processar, abrir, organizar, minimizar, maximizar, fecharJanela, focar, abrirExplorador,
     minimizarTodas, restaurarTodas, abrirTodas,
-    ficarAusente, voltar, ausencia, M, PERS, dialogoMacros, editorScript, meuScript, dialogoPersonagens,
+    ficarAusente, voltar, ausencia, M, PERS, dialogoMacros, editorScript, meuScript, abrirManual, dialogoTopico, dialogoPersonagens,
  dialogoOpcoes, dialogoServidores, centralDoCanal,
     alternarModo, rodarMacro, statusDe, acharBuffer, bufferFoco, conectarRede,
     popupAscii, deveBipar, personagens, SOM, P2P, enviarArquivo, buffer, mostrarAvisoDeIdade, procurarAtualizacao, abrirFeedback, popupFalhaP2P, popupAusente,

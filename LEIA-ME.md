@@ -173,6 +173,23 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
 - `/semsom` e `/comsom` (precisa ser @): modo +C, o servidor barra os /som do canal. Também no menu Canais.
 - Clicar num link de som (`.mp3`, `.ogg`...) desses abre um menu: ouvir aqui, guardar em Meus sons (aí dá pra usar no `/som` e todo mundo que guardou ouve junto) ou abrir no navegador.
 
+### Cor e formatação (igual o mIRC, só que dá pra ver)
+- **Na linha do chat:** `\c4` vermelho, `\c4,1` vermelho no fundo preto, `\c` tira a cor, `\b` negrito, `\i` itálico, `\u` sublinhado, `\s` tachado, `\r` inverte, `\o` volta ao normal, `\\` uma barra de verdade. Só letra minúscula vira código (`C:\Windows` fica como está). Uma prévia aparece em cima da caixa enquanto tem código.
+- **Atalhos do mIRC:** Ctrl+K (cor, abre a paleta), Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+R, Ctrl+O. Com texto selecionado, embrulham só a seleção.
+- **Paleta (botão A do lado da caixa, ou Ctrl+K, ou `/cores`):** clique = cor da letra, botão direito = fundo, "mais cores" mostra as 16 a 98 do mIRC 7.
+- **Minha cor** (Opções → Aparência → Minhas mensagens): cor de letra, fundo e negrito pra tudo o que você escreve na caixa e no /me (macro e alias saem como estão; cor escrita na mensagem ganha).
+- Desligando "Cor com barra" (Opções → Aparência → Mensagens), os atalhos põem o caractere invisível de verdade e a barra vira só barra.
+- Desenho: cores 0 a 15 por classe (o tema ajusta), 16 a 98 e hex (`\x04`) com a cor exata. Tudo em `ui/formato.js`.
+
+### Assunto do canal
+- **Botão direito no título** da janela do canal (ou na linha do assunto) → **Mudar o assunto**. Dois cliques no assunto também. Ou `/assunto`.
+- A janela mostra a prévia com as cores, conta as letras (TOPICLEN do servidor) e tem "Apagar o assunto". Sem ser @ num canal +t, o item fica cinza.
+- A Central do canal agora edita o assunto sem perder as cores (mostra como `\c4...`).
+
+### Manual (F1)
+- **Ajuda → Manual do SatirIRC** (F1 ou o `?` da barra): uma wiki com índice, busca (sem acento) e links entre as seções, na voz do Satirzinho acadêmico. Cobre conversa, cores, opções, sons, ausente, zoeira, macros, aliases, arquivos (/enviar e /direto), NickServ, ChanServ, dono de canal (modos, ban, kick), HostServ, HistServ, Satirzinho, várias redes, atualizador, atalhos, todos os comandos, glossário e "quando dá pau".
+- O texto mora em `ui/manual.js` (marcação simples explicada no topo do arquivo). Comando novo = uma linha lá também.
+
 ### Bobeiras
 - **Ausente:** troca o apelido pra `Fulano|cagando`, `|comendo`, `|zzz`, `|trampo` e outros, e responde PV sozinho. Também fica ausente sozinho depois de X minutos parado.
   - **O meu:** você inventa o apelido (`Fulano|malhando`) e a desculpa ("fui malhar, volto sarado"). Sem acento nem espaço no apelido (rede de fora não aceita), até 12 letras. "Guardar na minha lista" deixa ele na lista das próximas vezes (até 12), com ✕ pra tirar.
@@ -231,6 +248,8 @@ Se o `electron-builder` reclamar de "symbolic link" no winCodeSign, extraia `%LO
 - `ui/app.js`: janelas, organizador, menus, pop-ups e comandos.
 - `ui/estilo.css`: Windows 95 e DOS.
 - `ui/macros.js`: as zoeiras prontas.
+- `ui/formato.js`: códigos de cor do mIRC (as 99 cores, `\c` ↔ caractere de controle, pedaços pra desenhar). Testa sozinho com `node teste/teste-formato.js`.
+- `ui/manual.js`: o Manual (F1), seção por seção.
 - `ui/script.js`: o motor dos aliases (lê o texto do editor e troca as variáveis). Testa sozinho com `node teste/teste-script.js`.
 - `ui/personagens.js`: as falas dos personagens.
 - `ui/som.js`: modem, clipes, bipes sintetizados e os sons do usuário.
@@ -267,6 +286,7 @@ SATIRIRC_ARQUIVOS=http://127.0.0.1:18099 SATIRIRC_HOST=127.0.0.1 SATIRIRC_PORTA=
 - `../site/feedback/testar-feedback.py`: o serviço de feedback sozinho (conta verificada, anexo proibido, página só com a chave, script injetado, limite por IP).
 - `roteiro-historico.js`: servidor falso (tem `#historia` e `#historia2` com 15 mensagens velhas). Últimas 10, /me velho, CTCP velho ignorado, sem não lida, sair e voltar sem repetir, opção "nada".
 - `roteiro-scripts.js`: servidor falso e pasta de dados já configurada. Editor de script (Alt+R e Alt+M), erro apontado na linha, `/rs`, `$1`, `$$1`, `#$1`, alias que troca o `/join`, `/!join`, `/F7` e `/cF8` como tecla, bloco `{ }`, loop parado, `$?`, `/alias`, macro com Ctrl+Shift+Y e comando, teclas recusadas, e o /me saindo antes do /part.
+- `roteiro-cores.js`: servidor falso e pasta de dados já configurada. `\c4,3 \b \i \u \s \o` virando código, `\\`, cor 52, paleta do Ctrl+K (letra e fundo), dois dígitos, seleção + Ctrl+B, minha cor (e alias sem ela), botão direito no título → Mudar o assunto com cor, dois cliques no assunto, manual (F1, links, busca, tabela de cores, nenhuma marcação crua), opção desligada, fotos no claro e no DOS.
 - `roteiro-real.js`: servidor de verdade, sem registrar nada.
 - `roteiro-redes.js`: Satirismo e BrasIRC ao mesmo tempo.
 

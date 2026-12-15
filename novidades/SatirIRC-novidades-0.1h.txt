@@ -1,0 +1,6 @@
+- Cor e negrito direto na linha do chat: \c4 vermelho, \c4,1 vermelho no fundo preto, \b negrito, \i itálico, \u sublinhado, \s tachado, \o normal. Aparece uma prévia em cima da caixa antes de mandar.
+- Paleta de cores (botão A do lado da caixa, ou Ctrl+K): clique = cor da letra, botão direito = fundo. Tem as 99 cores do mIRC. Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+R e Ctrl+O também funcionam, e com texto selecionado embrulham só o pedaço.
+- Minha cor (Opções → Aparência → Minhas mensagens): tudo o que você escreve sai na cor, fundo e negrito que escolher.
+- Botão direito no título do canal → Mudar o assunto, com cor e prévia. Dois cliques no assunto também abre.
+- Manual completo (F1): uma wiki com busca, escrita pelo Satirzinho acadêmico. NickServ, ChanServ, HostServ, dono de canal, modos, arquivos, aliases, cores e tudo mais.
+- Conserto: cores 16 a 98 apareciam erradas, e a Central do canal apagava as cores do assunto ao editar.
