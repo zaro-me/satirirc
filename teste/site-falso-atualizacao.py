@@ -4,6 +4,8 @@ Uso: python teste/site-falso-atualizacao.py <pasta-com-instaladores> [porta]
   - /baixar/versao.json é montado na hora com o que tiver na pasta (igual o update-baixar.sh).
   - .exe/.zip sem o cabeçalho X-SatirIRC-Atualizar (nem o cookie): 302 pro site, igual a trava do Caddy.
   - MENTIR_SHA=1 anuncia um SHA-256 errado (pra testar a recusa).
+  - TRAVA_VELHA=1 imita o Caddy de antes de 10/12: 302 até com o cabeçalho do app.
+  - /releases/download/v<versão>/<arquivo> imita o GitHub: 302 pro /deposito/<arquivo>, que serve.
 """
 import glob, hashlib, http.server, json, os, re, sys
 
@@ -52,8 +54,15 @@ class H(http.server.BaseHTTPRequestHandler):
             return
         nome = os.path.basename(caminho)
         arq = os.path.join(PASTA, nome)
-        if caminho.startswith("/baixar/") and nome.endswith((".exe", ".zip")) and os.path.isfile(arq):
-            if not self.headers.get("X-SatirIRC-Atualizar"):
+        if caminho.startswith("/releases/download/v") and os.path.isfile(arq):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{PORTA}/deposito/{nome}?token=x")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        deposito = caminho.startswith("/deposito/")
+        if (caminho.startswith("/baixar/") or deposito) and nome.endswith((".exe", ".zip")) and os.path.isfile(arq):
+            if not deposito and (not self.headers.get("X-SatirIRC-Atualizar") or os.environ.get("TRAVA_VELHA") == "1"):
                 self.send_response(302)
                 self.send_header("Location", "/?baixar=1")
                 self.send_header("Content-Length", "0")

@@ -46,13 +46,30 @@ function tipoDesteApp() {
   return null;
 }
 
-function pedir(url, { cabecalhos = {}, limite, aoAndar } = {}) {
+// O GitHub manda o arquivo de uma release pra outro endereço (o depósito dele): esses
+// redirecionamentos a gente segue, e só eles.
+const GITHUB = (process.env.SATIRIRC_GITHUB || 'https://github.com/zaro-me/satirirc').replace(/\/+$/, '');
+const podeSeguir = (de, pra) => {
+  try {
+    const u = new URL(pra, de);
+    if (process.env.SATIRIRC_GITHUB) return u.origin === new URL(GITHUB).origin;   // testes
+    return u.protocol === 'https:' && /(^|\.)(github\.com|githubusercontent\.com)$/.test(u.hostname);
+  } catch { return false; }
+};
+
+function pedir(url, { cabecalhos = {}, limite, seguir = 0 } = {}) {
   const mod = url.startsWith('https:') ? require('https') : require('http');
   return new Promise((resolve, reject) => {
     const req = mod.get(url, {
       headers: { 'User-Agent': `SatirIRC/${VERSAO}`, 'X-SatirIRC-Atualizar': VERSAO, ...cabecalhos },
       timeout: 30000,
     }, (res) => {
+      const para = res.headers.location;
+      if (seguir > 0 && res.statusCode >= 300 && res.statusCode < 400 && para && podeSeguir(url, para)) {
+        res.resume();
+        resolve(pedir(new URL(para, url).href, { cabecalhos, limite, seguir: seguir - 1 }));
+        return;
+      }
       if (res.statusCode !== 200) {
         res.resume();
         reject(new Error(res.statusCode >= 300 && res.statusCode < 400
@@ -100,7 +117,18 @@ async function baixar(info, aoAndar) {
   fs.rmSync(pasta, { recursive: true, force: true });
   fs.mkdirSync(pasta, { recursive: true });
   const destino = path.join(pasta, info.arquivo);
-  const { res, total } = await pedir(`${SITE}/baixar/${encodeURIComponent(info.arquivo)}`, { limite: MAX_ARQUIVO });
+  // Primeiro o satirismo.org; se ele recusar (trava do e-mail, fora do ar...), o mesmo arquivo
+  // na página da versão no GitHub. Tanto faz de onde vem: o SHA-256 do versao.json confere.
+  let r;
+  try {
+    r = await pedir(`${SITE}/baixar/${encodeURIComponent(info.arquivo)}`, { limite: MAX_ARQUIVO });
+  } catch (e) {
+    try {
+      r = await pedir(`${GITHUB}/releases/download/v${encodeURIComponent(info.versao)}/${encodeURIComponent(info.arquivo)}`,
+        { limite: MAX_ARQUIVO, seguir: 5 });
+    } catch { throw e; }
+  }
+  const { res, total } = r;
   const h = crypto.createHash('sha256');
   const out = fs.createWriteStream(destino);
   let feito = 0, ultimo = 0;
