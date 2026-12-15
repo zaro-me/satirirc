@@ -3494,7 +3494,7 @@
       corpo: el('div', { class: 'corpo-manual' }, el('div', { class: 'lado-manual' }, busca, contagem, indice), leitura),
       botoes: [{ texto: 'Fechar', valor: 'ok', primario: true }],
       cancelar: 'ok',
-      aoAbrir: () => setTimeout(() => busca.focus(), 30),
+      aoAbrir: () => setTimeout(() => { busca.focus(); const m = indice.querySelector('.item-manual.atual'); if (m) m.scrollIntoView({ block: 'center' }); }, 30),
     });
   }
 

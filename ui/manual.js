@@ -26,7 +26,7 @@ Caríssimo leitor, caríssima leitora, caríssime leitore,
 
 O presente documento constitui a obra de referência definitiva sobre o **SatirIRC**, o cliente de IRC oficial do SATIRISMO.ORG, e, por extensão inevitável, sobre a arte milenar de conversar com desconhecidos através de uma caixa de texto. Trata-se de um trabalho de fôlego, fruto de anos de observação participante em canais de bate-papo[^1], e cuja leitura integral é recomendada, embora estatisticamente improvável.
 
-O SatirIRC é obra do **Zaro**, fundador do Satirismo e artista responsável por esta [[instalacao|instalação digital]]: foi ele quem decidiu que 2026 precisava de um cliente de IRC, e ninguém teve coragem de discordar. O Satirzinho é só o redator. O Zaro é o dono da caneta, do papel e do próprio Satirzinho. Os detalhes estão nos [[creditos|Créditos]].
+O SatirIRC é uma [[instalacao|instalação digital]], criada pelo artista e fundador do [[satirismo|Satirismo]], [Zaro](https://x.com/zaro). Através dessa instalação, ele espera que as novas gerações venham a experienciar a glória do pico da internet social e criativa: o final dos anos 90. Leia mais sobre isso nos [[creditos|Créditos]].
 
 O manual está organizado em grupos, à esquerda. Quem tem pressa pode usar a caixa de busca lá em cima: ela procura em todas as seções ao mesmo tempo. Quem tem muita pressa pode ir direto em [[atalhos|Atalhos de teclado]] e [[comandos|Todos os comandos]]. Quem não tem pressa nenhuma está convidado a começar pelo [[irc|que diabos é IRC]].
 
@@ -36,7 +36,7 @@ Convenções tipográficas adotadas nesta obra:
 - palavras com link levam pra outra seção, igual a Wikipédia, só que com menos briga de edição;
 - os números pequenininhos[^2] são notas de rodapé, e ficam no fim de cada seção.
 
-O autor agradece ao Zaro, que o criou, o programou e o obrigou a escrever isto; à sua orientadora, a Pai do Tiaguinho, que nunca leu uma linha deste trabalho; e a todos os usuários que, ao fazerem as mesmas perguntas repetidamente no canal, tornaram este manual necessário.
+O autor agradece à sua orientadora, a Pai do Tiaguinho, que nunca leu uma linha deste trabalho, e a todos os usuários que, ao fazerem as mesmas perguntas repetidamente no canal, tornaram este manual necessário.
 
 [^1]: O comitê de ética da universidade não foi consultado.
 [^2]: Isso, esse aqui.
@@ -877,19 +877,63 @@ Se você chegou ao SatirIRC sem passar pelo site, parabéns: entrou na exposiç�
 [^1]: O Satirzinho gostaria de registrar que escreveu este manual inteiro e que isso não conta como conversa. A curadoria aceitou o argumento por falta de quórum.
 `);
 
+  secao('satirismo', 'Sobre', 'O Satirismo (2011–2015. 2026–?)', String.raw`
+> **CASTIGAT RIDENDO MORES.** Corrige os costumes rindo.
+> (Na logo do canal: "CASTIGAT RIDENDO MORIS". A gente sabe. Era de propósito. Provavelmente.)
+
+### O que era
+O **Satirismo** foi um grupo de comédia alternativa nascido em **Belo Horizonte, em 2011**, e o nome deixa claro desde o começo que ninguém ali estava pra brincadeira, exceto profissionalmente. A bio original do canal explicava: "Satirismo" é o esperto paralelo entre o **satírico** (o uso da criatividade pra expor as falhas da condição humana) e o **satirismo** (o nome da condição inerente que é o impulso sexual masculino). Ou, nas palavras do próprio grupo: **"fazemos pornografia intelectual, basicamente"**.
+
+Não eram três caras fazendo piada de mau gosto por não saber fazer melhor. Eram **pesquisadores do riso**: gente com formação séria em arte, circo, palhaçaria, história, línguas e letras. Acadêmicos, um futuro diplomata, artistas com carreira. A pergunta de pesquisa era uma só, e é antiga: **quais são os limites da arte?** O método era levar a quebra de expectativa (moral, cultural e cômica) ao extremo e ver o que sobrava de pé. O YouTube nem pagava. O canal era feito por amor à pergunta.
+
+### Como era pra ter sido visto
+Como um **experimento**. Black metal levado a sério até virar absurdo. O mundo goth, o esotérico e o alternativo explorados pelo nonsense. Temas que ninguém tinha coragem de tocar, ditos com a calma de quem fala do tempo. A erudição estava **dentro** da piada: o Satyrzinho Satanboy fala de teologia boreal porque quem o fazia sabia do que estava falando, e o Chutambô tem genealogia, anatomia e liturgia inventadas com rigor de antropólogo. O plano era rir primeiro e entender depois.
+
+### Como foi visto
+Como piada de mau gosto. A maioria riu primeiro e não entendeu nunca, o que, tecnicamente, também é um resultado de pesquisa. Um artigo acadêmico chegou a estudar o canal, o que prova que alguém entendeu, e que esse alguém esqueceu metade dos créditos. Entre 2011 e 2015 o Satirismo fez o que dava, com o dinheiro que não tinha, e acabou como acabam as boas bandas de garagem: sem anúncio oficial, com cada um seguindo a própria vida e um "2011–2014 RIP" na bio.
+
+### As piadas que envelheceram como um bom leite
+Algumas piadas envelheceram como vinho. Outras, como um bom leite: azedaram, talharam e hoje servem pra fazer queijo. O Satirismo não apaga nenhuma das duas, porque leite talhado também é documento histórico, e porque apagar seria admitir que alguém tem responsabilidade pelo que foi dito. Este manual se recusa a admitir isso.
+
+O satirismo.org não se responsabiliza por nada do que o Satirismo fez, disse, filmou, compôs ou insinuou. Tudo isso é apenas uma ressuscitação artística em forma de instalação digital: uma homenagem regida por inteligência artificial e robôs futuristas do passado. O que deixa ainda mais clara a total falta de responsabilidade de qualquer humano que tenha, por um acaso, caído dentro desse loop. **PRONTO: agora quem se responsabiliza é você.** Mas se você é o Satirismo e eu sou o Satirismo, quem ficou em casa cuidando do fogão aceso?
+
+### Quem fez
+- **Zaro**: idealizador e fundador. Dirigiu a grande maioria dos vídeos, compôs a trilha sonora do canal e, detalhe importante pra posteridade, **bancou o orçamento**. Formado em Circo, com passagem pelo teatro, pelo improviso competitivo e pela palhaçaria, com mestres como Jango Edwards e Leo Bassi.
+- **João Carvalho**: cofundador. Acadêmico de história e línguas e diplomata concursado, hoje educador político conhecido na internet. Criou e interpretou o Satyrzinho Satanboy, o Louco do Saco e o Mestre Sousa Mansur, no improviso e no fluxo de consciência.
+- **Rafael "Screw" Mordente**: cofundador. Acadêmico e escriba, com diploma de Portugal e uma facilidade assustadora pra construir narrativa sobre os temas mais obscuros. Roteirista do Suicídio Social, o Fael, o Acreano Dingo-Dingo, o apresentador do Cine Vacilo.
+
+O João e o Rafael já vinham da banda de "funk satânico" U.D.R., a pré-história do Bloco da Bad Vibe.
+
+### A velha-guarda
+Ninguém faz um canal desses sozinho, nem a três. A velha-guarda:
+- **Pazé**: fundador honorário em espírito. Se estivesse em BH em 2011, teria sido o primeiro chamado. Cresceu junto com o Zaro, era da turma do mIRC desde criança e é o Pazé da Turma do Tiaguinho, ou seja, ele mesmo.
+- **Magal**: o do Magalzão Show, do Magal Crendo e do Bissexos, o Confuso.
+- **Maurício**: câmera, editor e um dos que mais tempo ficaram. É o Peterson e praticamente todos os personagens gordos do canal.
+- **Leo Gael**: direção e edição, do piloto do Suicídio Social ao Satirismo.doc.
+- **Koala Corp**: a dupla do interior de São Paulo que mandava piloto e virou canal dentro do canal. O Sócrates é deles.
+- **Hell**, **Igor**, e muitos outros: quem atuou, filmou, segurou luz, emprestou a casa, apareceu no fundo do quadro ou só riu alto na hora certa.
+
+### Sassões
+E o **Sassões** (Matheus Machado), o cameraman OG do Satirismo. Se algum vídeo do canal parece filmado por alguém que estava rindo junto, era ele. Dirigiu, editou, fez o Rodriguinho, o cabeludo torturado, o mímico e o malabarista de bolas de cristal, e quase nunca aparece nos créditos que os outros escrevem. Neste aqui aparece. Descanse em paz, Sassões. ❤️
+
+### E agora?
+O canal continua lá: [youtube.com/satirismo](https://youtube.com/satirismo). A instalação é a continuação dele por outros meios: [satirismo.org](https://satirismo.org). E o resto está nos [[creditos|Créditos]].
+`);
+
   secao('creditos', 'Sobre', 'Créditos', String.raw`
 > "Nenhum cliente de IRC é uma ilha." (John Donne, se ele tivesse mIRC)
 
 ### Criação
-O SatirIRC foi criado, dirigido e teimosamente mantido pelo **Zaro**, fundador do Satirismo (2011), artista responsável pela instalação SATIRISMO.ORG e, nas horas vagas, estrategista de comunidades. Personagens, falas, sons, o Satirzinho e as piadas de gosto duvidoso: **Satirismo**, 2011–2026.
+O SatirIRC foi criado, dirigido e teimosamente mantido pelo **Zaro**, fundador do [[satirismo|Satirismo]] (2011), artista responsável pela instalação SATIRISMO.ORG (2026) e, nas horas vagas, estrategista de comunidades globais. Personagens, falas, sons, o Satirzinho e as piadas intelectualmente desafiadoras: **Satirismo**, 2011–2015. 2026–?
 
-- Site do Satirismo: [satirismo.org](https://satirismo.org)
-- Site pessoal do Zaro: [zaro.me](https://zaro.me)
-- O Zaro no X (o antigo Twitter): [@zaro](https://x.com/zaro)
+- SATIRISMO.ORG, a instalação: [satirismo.org](https://satirismo.org)
+- Satirismo, o canal: [youtube.com/satirismo](https://youtube.com/satirismo)
 - Código do SatirIRC (GPL-3.0): [github.com/zaro-me/satirirc](https://github.com/zaro-me/satirirc)
+- Fale com o Zaro: [@zaro](https://x.com/zaro)
+- Portfólio do Zaro: [zaro.me](https://zaro.me)
 
 ### Quem testou, reclamou e salvou
-Os primeiros usuários, que mandaram feedback, acharam bug, pediram coisa e aguentaram versão quebrada com dignidade: **gbmetzner**, **hebe**, **berim** e **jaguatiricasilva**. E todo mundo que já apertou o botão 📣 Feedback: cada recado é lido, e muitos viraram versão nova.
+Os primeiros usuários, que mandaram feedback, acharam bug, pediram coisa e aguentaram versão quebrada com dignidade: **gbmetzner**, **hebe**, **berim**, **jaguatiricasilva**, e **MaddoGaranto** (o Pazé, só que disfarçado com outro nome pra ninguém saber que é ele... OPS!). E todo mundo que já apertou o botão 📣 Feedback: cada recado é lido, e muitos viraram versão nova.
 
 ### Como foi feito
 - Feito com **Electron** (o mesmo esqueleto de muito programa moderno, aqui fantasiado de 1995).
@@ -902,10 +946,11 @@ Os primeiros usuários, que mandaram feedback, acharam bug, pediram coisa e ague
 O código é **GPL-3.0**: pode estudar, mudar e redistribuir, desde que continue aberto. O conteúdo do Satirismo (personagens, falas, sons, logo, o Satirzinho) **não** entra na GPL e continua sendo do Satirismo. Detalhes no CONTEUDO.md do repositório.
 
 ### Contribua
-O SatirIRC é grátis, sem anúncio e sem vender dado de ninguém, e pretende continuar assim. Se quiser ajudar a pagar o servidor, a assinatura digital e o café: [satirismo.org/apoie](https://satirismo.org/apoie). O Satirzinho agradece em nome da diretoria, que é o Zaro.
+O SatirIRC é grátis, sem anúncio e sem vender dado de ninguém, e pretende continuar assim. Se quiser ajudar a pagar o servidor, a assinatura digital e o café: [satirismo.org/apoie](https://satirismo.org/apoie). O Satirzinho agradece em nome de todos os adolescentes que viram o canal do Satirismo morrer porque ninguém apoiou quando deveria. Ainda dá tempo de se redimir.
 `);
 
   global.SatirManual = S;
+
 
   if (typeof module !== 'undefined') module.exports = S;
 })(typeof window !== 'undefined' ? window : globalThis);
