@@ -57,13 +57,40 @@ rodar(async () => {
   await dormir(150);
   const pal = document.querySelector('.paleta');
   verificar(pal && ent.value === '\\c', 'Ctrl+K põe \\c e abre a paleta');
+  // Mouse de verdade: clique esquerdo na cor 4, direito na cor 1, esquerdo na 12. A paleta não fecha.
+  const centro = (x) => { const q = x.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; };
+  const clicarCor = async (n, botao = 'left') => {
+    const c = centro(document.querySelectorAll('.paleta .cores-basicas .cor-paleta')[n]);
+    await window.ponte.teste.mouse([{ type: 'mouseMove', x: c.x, y: c.y }, { type: 'mouseDown', x: c.x, y: c.y, button: botao }, { type: 'mouseUp', x: c.x, y: c.y, button: botao, espera: 120 }]);
+    await dormir(150);
+  };
+  await clicarCor(4);
+  verificar(ent.value === '\\c04' && document.querySelector('.paleta'), 'clique na cor 4 completa \\c04 e a paleta continua aberta');
+  await clicarCor(1, 'right');
+  verificar(ent.value === '\\c04,01' && document.querySelector('.paleta'), 'botão direito na cor 1 põe o fundo (\\c04,01), ainda aberta');
+  verificar(!document.querySelector('#menu-flutuante') || document.querySelector('#menu-flutuante').hidden, 'botão direito não abre menu nenhum por cima');
+  await clicarCor(12);
+  verificar(ent.value === '\\c12,01', 'outra cor de letra troca só a letra: \\c12,01');
+  verificar(/Letra: 12 azul · Fundo: 01 preto/.test(document.querySelector('.paleta-estado').textContent), 'a paleta mostra a letra e o fundo escolhidos');
   await T.foto('96-paleta');
-  pal.querySelectorAll('.cores-basicas .cor-paleta')[4].click();
-  verificar(ent.value === '\\c04' && !document.querySelector('.paleta'), 'clique na cor 4 completa \\c04 e fecha');
-  j.botaoFormato.click();
-  await dormir(100);
-  document.querySelectorAll('.paleta .cores-basicas .cor-paleta')[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-  verificar(ent.value === '\\c04,01', 'botão direito na cor 1 põe o fundo: \\c04,01');
+  await clicarCor(4);
+  [...document.querySelectorAll('.paleta .bt-formato-item')].find((x) => x.textContent === 'N').click();
+  verificar(ent.value === '\\c04,01\\b' && document.querySelector('.paleta'), 'negrito pela paleta, sem fechar');
+  ent.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  verificar(document.querySelector('.paleta'), 'evento fabricado não fecha a paleta (só digitação de verdade)');
+  tecla(ent, { key: 'Escape', code: 'Escape' });
+  verificar(!document.querySelector('.paleta'), 'Esc fecha a paleta');
+  verificar(!document.querySelector('.bt-formato'), 'sem o botão A do lado da caixa');
+  // Seleção + Ctrl+K: embrulha e a paleta pinta o pedaço (letra e fundo).
+  escrever('oi abc tchau');
+  ent.setSelectionRange(3, 6);
+  tecla(ent, { key: 'k', code: 'KeyK', ctrlKey: true });
+  await dormir(150);
+  await clicarCor(4);
+  await clicarCor(8, 'right');
+  verificar(ent.value === 'oi \\c04,08abc\\c tchau', 'seleção + Ctrl+K + duas cores: oi \\c04,08abc\\c tchau');
+  tecla(ent, { key: 'Escape', code: 'Escape' });
+  escrever('\\c04,01');
   ent.setRangeText('2 cervejas', ent.value.length, ent.value.length, 'end');
   limpar();
   enviar();
@@ -191,6 +218,18 @@ rodar(async () => {
     for (const a of man.querySelectorAll('.link-manual')) if (!window.SatirManual.some((x) => x.id === a.dataset.secao)) crua.push(s.id + '→' + a.dataset.secao);
   }
   verificar(!crua.length, 'nenhuma seção com marcação crua nem link quebrado' + (crua.length ? ': ' + crua.join(', ') : ''));
+  const secao = (id) => { man.querySelector(`.item-manual[data-secao="${id}"]`).click(); return man.querySelector('.secao-manual'); };
+  verificar(/Zaro/.test(secao('prefacio').textContent), 'o prefácio fala do Zaro');
+  verificar(/FOMO/.test(secao('conversando').textContent), 'O que rolou antes explica o FOMO');
+  const arq = secao('arquivos').textContent;
+  verificar(/aposentado na 0\.1h/.test(arq) && !/25 MB/.test(arq), 'arquivos: canal aposentado, só P2P');
+  const fora = (id) => [...secao(id).querySelectorAll('a.link-fora')].map((x) => x.dataset.url);
+  verificar(fora('atualizacoes').includes('https://satirismo.org/apoie'), 'aviso do Windows termina com o link de contribuição');
+  const cred = fora('creditos');
+  verificar(['https://zaro.me', 'https://x.com/zaro', 'https://github.com/zaro-me/satirirc', 'https://satirismo.org'].every((u) => cred.includes(u)), 'créditos com zaro.me, @zaro, GitHub e satirismo.org');
+  verificar(['gbmetzner', 'hebe', 'berim', 'jaguatiricasilva'].every((n) => secao('creditos').textContent.includes(n)), 'créditos agradecem os testadores');
+  verificar(fora('instalacao').includes('https://satirismo.org') && /instalação digital artística/.test(secao('instalacao').textContent), 'página da instalação manda pro satirismo.org');
+  await T.foto('9e-manual-instalacao');
   clicar('Fechar');
   await dormir(200);
 
@@ -213,8 +252,8 @@ rodar(async () => {
   await T.foto('9d-manual-dos');
   clicar('Fechar');
   await dormir(200);
-  escrever('\\c8,2amarelo no azul \\bno DOS');
-  j.botaoFormato.click();
+  escrever('\\c8,2amarelo no azul \\bno DOS ');
+  tecla(ent, { key: 'k', code: 'KeyK', ctrlKey: true });
   await dormir(200);
   await T.foto('99b-paleta-dos');
 });

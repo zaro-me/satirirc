@@ -3,6 +3,7 @@
 // Cada seção é { id, grupo, titulo, texto }. O texto tem um formato de marcação simples, que o app.js desenha:
 //   ## Título        ### Subtítulo        > epígrafe        - item de lista
 //   «código»         **negrito**          *itálico*         [[id-da-seção|texto do link]]
+//   [texto](https://...)  link pra fora (abre no navegador)
 //   [^1] nota        [^1]: texto da nota (vai pro rodapé da seção)
 //   | a | b |        tabela (a primeira linha é o cabeçalho)
 //   <<<  ...  >>>    bloco de código (as linhas ficam como estão)
@@ -25,6 +26,8 @@ Caríssimo leitor, caríssima leitora, caríssime leitore,
 
 O presente documento constitui a obra de referência definitiva sobre o **SatirIRC**, o cliente de IRC oficial do SATIRISMO.ORG, e, por extensão inevitável, sobre a arte milenar de conversar com desconhecidos através de uma caixa de texto. Trata-se de um trabalho de fôlego, fruto de anos de observação participante em canais de bate-papo[^1], e cuja leitura integral é recomendada, embora estatisticamente improvável.
 
+O SatirIRC é obra do **Zaro**, fundador do Satirismo e artista responsável por esta [[instalacao|instalação digital]]: foi ele quem decidiu que 2026 precisava de um cliente de IRC, e ninguém teve coragem de discordar. O Satirzinho é só o redator. O Zaro é o dono da caneta, do papel e do próprio Satirzinho. Os detalhes estão nos [[creditos|Créditos]].
+
 O manual está organizado em grupos, à esquerda. Quem tem pressa pode usar a caixa de busca lá em cima: ela procura em todas as seções ao mesmo tempo. Quem tem muita pressa pode ir direto em [[atalhos|Atalhos de teclado]] e [[comandos|Todos os comandos]]. Quem não tem pressa nenhuma está convidado a começar pelo [[irc|que diabos é IRC]].
 
 Convenções tipográficas adotadas nesta obra:
@@ -33,7 +36,7 @@ Convenções tipográficas adotadas nesta obra:
 - palavras com link levam pra outra seção, igual a Wikipédia, só que com menos briga de edição;
 - os números pequenininhos[^2] são notas de rodapé, e ficam no fim de cada seção.
 
-O autor agradece à sua orientadora, a Pai do Tiaguinho, que nunca leu uma linha deste trabalho, e a todos os usuários que, ao fazerem as mesmas perguntas repetidamente no canal, tornaram este manual necessário.
+O autor agradece ao Zaro, que o criou, o programou e o obrigou a escrever isto; à sua orientadora, a Pai do Tiaguinho, que nunca leu uma linha deste trabalho; e a todos os usuários que, ao fazerem as mesmas perguntas repetidamente no canal, tornaram este manual necessário.
 
 [^1]: O comitê de ética da universidade não foi consultado.
 [^2]: Isso, esse aqui.
@@ -124,6 +127,16 @@ Quando alguém escreve o seu apelido, a linha fica destacada e o SatirIRC bipa (
 
 ### O que rolou antes
 Ao entrar num canal, você vê as últimas 10 mensagens de antes de chegar (apagadinhas, antes do "— agora —"). Dá pra mudar em Opções → Aparência → Canais. Quem guarda é o servidor; veja [[histserv|HistServ e o histórico]].
+
+### Por que só 10 (e não a madrugada inteira)?
+Porque o SatirIRC adota, a serviço da ciência, o protocolo clínico de **Terapia Vintage contra o FOMO**. O FOMO (*fear of missing out*, o medo de estar perdendo alguma coisa) é uma patologia recente, catalogada mais ou menos na mesma época do feed infinito, e acomete com especial crueldade as gerações que nasceram com um celular na mão.
+
+Estudos rigorosos do Instituto Satirzinho de Pesquisa[^1] demonstram que ver só o finalzinho da conversa, e não as 4 mil mensagens da madrugada, reduz de forma significativa a ansiedade do jovem usuário, a compulsão de ler tudo antes de dar oi e a vontade de responder uma briga de três dias atrás. O mecanismo é simples: o cérebro humano não foi feito pra saber o que todo mundo está falando o tempo todo. Ninguém sabia, em 1998, e todo mundo dormia melhor.
+
+No IRC, quem tava, viu. Quem não tava vai ouvir a história mal contada por alguém do canal, o que é comprovadamente **muito melhor**[^2]. Você vai perder quase tudo, e vai passar bem. O Satirzinho promete.
+
+[^1]: Amostra de três pessoas, uma delas o próprio Satirzinho. O resultado foi publicado neste manual, que revisou a si mesmo por pares.
+[^2]: A versão mal contada tem mais personagens, mais exagero e um vilão mais claro. É assim que nascem as lendas de canal.
 `);
 
   // ====================================================================== Cor e formatação
@@ -377,22 +390,24 @@ No máximo 40 comandos por vez e 10 aliases um dentro do outro. Passou disso, o 
   secao('arquivos', 'Arquivos', 'Arquivos: a FServ do século XXI', String.raw`
 > "No meu tempo a gente esperava 4 horas por um MP3 de 3 megas e agradecia."
 
-Nos anos 90, quem queria compartilhar arquivo no IRC montava uma **fserv** (file server): um script de mIRC que transformava o seu computador num servidor de arquivos, acessível por «/ctcp Fulano trigger», com navegação por «dir» e «cd» e download por DCC. Era lento, inseguro e maravilhoso. O SatirIRC aposentou o mecanismo e manteve o espírito, em duas modalidades.
-
-### /enviar: pro canal, pelo satirismo.org
-- No canal, «/enviar» (ou arrastar o arquivo pra janela) sobe o arquivo pro «satirismo.org/arq» e cola o link na conversa.
-- Até **25 MB** por arquivo. Fica lá por 30 dias.
-- Precisa estar **logado numa conta** (veja [[nickserv|NickServ]]). Anonimato e upload não combinam.
-- Áudio que chega por link tem botão direito: ouvir ali mesmo, ou guardar em Meus sons (aí vira «/som»).
+Nos anos 90, quem queria compartilhar arquivo no IRC montava uma **fserv** (file server): um script de mIRC que transformava o seu computador num servidor de arquivos, acessível por «/ctcp Fulano trigger», com navegação por «dir» e «cd» e download por DCC. Era lento, inseguro e maravilhoso. O SatirIRC manteve o espírito: **arquivo vai de um computador pro outro**, e o servidor do Satirismo não guarda nada.
 
 ### /direto: de computador pra computador
 - Na conversa privada, «/direto» (ou «/direto Fulano», ou arrastar o arquivo pra janela do PV) manda **direto pro computador da pessoa**, sem passar pelo servidor.
 - **Sem limite de tamanho.** É o DCC SEND de 1997, só que criptografado.
 - A pessoa precisa aceitar. Arquivo executável (.exe, .bat, .scr e companhia) vem com aviso vermelho, porque o autor conhece vocês.
-- Se a rede de alguém bloquear a conexão direta, o SatirIRC avisa e oferece mandar pelo satirismo.org.
+- Se a rede de alguém bloquear a conexão direta, o SatirIRC explica o que costuma resolver (trocar de rede, liberar o Firewall). Se não passar de jeito nenhum, um link do Drive ou do WeTransfer resolve com menos emoção.
+
+### E mandar arquivo pro canal?
+Já teve. Foi **aposentado na 0.1h**, por decisão da diretoria. O arquivo ficava guardado no satirismo.org e o link ficava no ar até alguém perceber se era impróprio. Num lugar chamado Satirismo, "até alguém perceber" é tempo demais. Agora:
+- arrastar um arquivo pra janela do canal só explica o «/direto»;
+- quem quiser mostrar alguma coisa pro canal inteiro cola um link de fora, e a responsabilidade vai junto;
+- o servidor só guarda **som curto** (até 5 MB): é o que faz o «/som» de um som seu chegar em quem não tem. Foto, vídeo, PDF ou executável disfarçado de .mp3 são recusados na porta.
+
+Áudio que chega por link tem botão direito: ouvir ali mesmo, ou guardar em Meus sons (aí vira «/som»).
 
 ### E uma fserv de verdade?
-Não existe, e o autor desaconselha deixar uma pasta do seu computador aberta pra estranhos numa rede chamada Satirismo. Se precisar distribuir muita coisa, um link do Drive resolve com menos emoção.
+Está em estudo nos laboratórios do Satirzinho. A ideia: uma pasta **que você escolhe**, só de leitura, servida direto do seu computador pra quem pedir, sem nada passar pelo servidor. Se um dia sair, sai desligada de fábrica, porque o autor desaconselha deixar uma pasta aberta pra estranhos numa rede chamada Satirismo sem pensar duas vezes.
 `);
 
   // ====================================================================== Contas e serviços
@@ -419,7 +434,7 @@ Não existem aqui. O Ergo resolve com menos robôs, e o autor considera isso uma
   secao('nickserv', 'Contas e serviços', 'NickServ: o cartório dos apelidos', String.raw`
 > "O apelido não registrado pertence a quem chegar primeiro." (Código Civil do IRC, art. 1º)
 
-O **NickServ** cuida das **contas**. Uma conta tem nome, senha e os apelidos ligados a ela. Sem conta você usa o IRC normalmente, mas não manda arquivo, não registra canal e pode ter o apelido roubado enquanto dorme.
+O **NickServ** cuida das **contas**. Uma conta tem nome, senha e os apelidos ligados a ela. Sem conta você usa o IRC normalmente, mas o seu som próprio não chega em quem não tem, você não registra canal e pode ter o apelido roubado enquanto dorme.
 
 ### Registrando (o jeito fácil)
 Na primeira vez o SatirIRC oferece registrar. Depois: Comandos → Registrar meu apelido, ou «/registrar». O programa guarda a senha no cofre do sistema (no Mac, o Chaveiro) e entra logado sozinho daí em diante, pelo método SASL[^1].
@@ -660,6 +675,8 @@ O código do SatirIRC é **GPL-3.0** e está em «github.com/zaro-me/satirirc».
 ### "O Windows disse que é perigoso"
 O instalador ainda não tem a assinatura digital paga, então o Windows mostra o aviso azul do SmartScreen. "Mais informações" → "Executar assim mesmo". No Mac, siga o LEIA-ME que vem no zip (uma linha no Terminal).
 
+A assinatura custa algumas centenas de dólares por ano, e o orçamento do Satirismo está, no momento, inteiramente comprometido com café e ódio. Se você quiser que o Windows pare de tratar o SatirIRC como suspeito, existe uma solução científica, indolor e dedutível da sua consciência: [contribuir com o Satirismo](https://satirismo.org/apoie). Não estamos dizendo nada. Só estamos dizendo. 😉
+
 [^1]: Ou seja: pode forkar o código, mas o Satirzinho continua sendo nosso. Ele tem advogado. O advogado é ele mesmo.
 `);
 
@@ -736,7 +753,7 @@ No Mac, Cmd vale como Ctrl.
 ### Arquivos
 | Comando | Faz |
 |---|---|
-| «/enviar» (ou «/arquivo», «/upload») | manda arquivo (canal: pelo satirismo.org; PV: direto) |
+| «/enviar» (ou «/arquivo», «/upload») | na conversa privada, o mesmo que o «/direto» (no canal foi aposentado) |
 | «/direto [apelido]» (ou «/dcc») | direto pro computador da pessoa |
 
 ### Script e programa
@@ -796,12 +813,78 @@ Comando que não está aqui vai direto pro servidor («/motd», «/lusers», «/
 | Não vejo cor nenhuma | Opções → Aparência → Mensagens → "Mostrar as cores", ou o tema é o Monocromático |
 | «C:\bruno» saiu em negrito | use «\\»: «C:\\bruno». Ou desligue os códigos com barra em Opções → Aparência |
 | Minha tecla de macro não funciona | ela pode estar recusada (já é do programa) ou ter um alias com o mesmo nome de tecla |
-| Arquivo não sobe | precisa estar logado, e o máximo é 25 MB. Maior que isso, «/direto» |
-| Windows diz que é perigoso | é o SmartScreen. "Mais informações" → "Executar assim mesmo" |
+| Arquivo no canal não vai | foi aposentado na 0.1h. Use «/direto apelido», ou cole um link de fora |
+| A conexão direta não passa | um dos dois troca de rede (4G do celular resolve quase sempre), ou libera o SatirIRC no Firewall |
+| Windows diz que é perigoso | é o SmartScreen. "Mais informações" → "Executar assim mesmo". Ou [contribua](https://satirismo.org/apoie) pra assinatura digital |
 | Mac diz que está danificado | não está. Siga o LEIA-ME do zip (a linha do Terminal) |
 | Nada disso | botão **📣 Feedback**, com o print. Alguém lê, e às vezes conserta |
 `);
 
+  // ====================================================================== Sobre
+
+  secao('instalacao', 'Sobre', 'Uma instalação artística digital colaborativa', String.raw`
+> "A internet já foi um lugar pra onde a gente **ia**. Hoje é um lugar de onde ninguém consegue sair."
+
+Atenção, leitor: você não está apenas usando um programa. Você está **dentro de uma obra de arte**.
+
+O SatirIRC é uma das salas do **SATIRISMO.ORG**, uma *instalação digital artística* do Zaro, nos 15 anos do Satirismo (2011–2026): um IRC, um flog, uma cidade de sites e uma TV de fita perdida, do jeito que a internet era quando ainda era feita de gente. Sem algoritmo. Sem rolagem infinita. Sem robô na conversa. E, como toda instalação que se preze, ela é construída através da participação de seus "espectadores". Ou seja: de você.
+
+O Satirzinho, na qualidade de curador involuntário, resume abaixo o manifesto da obra.
+
+### 1. A gente viu o auge
+A gente chama de **auge da Internet Social**: o IRC, a home page com fundo de estrelinha, fóruns e flogs. Ninguém decidia por você o que era importante. Não tinha algoritmo, não tinha fim de página que nunca chega, não tinha bot. A busca mal funcionava, e por isso tava na sua mão achar coisas incríveis: só a curiosidade de combustível. E um universo inteiro sendo construído um site de 15 MB por vez pra você explorar. Manualmente. Humanamente.
+
+### 2. Aí deu nessa merda aí
+Era pra ser incrível. Virou a pior distopia que ninguém teve a coragem de escrever, e *Idiocracy* passou de comédia a documentário premonitivo. Metade da conversa na sua timeline agora é robô tentando mudar o que você acha de tudo e de todos. A outra metade é gente respondendo pro robô. A teoria da internet morta diz que não sobrou ninguém. **Esta instalação tenta construir prova do contrário.**
+
+### 3. A restrição é o brinquedo
+No IRC, a restrição é a memória curta: é recreio, fila do pão, conversa na pracinha, é ágora. Quem tava, viu. Quem não tava, vai ouvir a história mal contada, que é **muito** melhor. Era impossível saber o que todo mundo estava falando o tempo todo, e isso é fantástico. O medo de estar perdendo alguma coisa é invenção recente, e o tratamento daqui é **terapia vintage**: você vai perder quase tudo, e vai passar bem. Veja [[conversando|O que rolou antes]].
+
+### 4. Máquina constrói, gente conversa
+Isto não é um manifesto contra a inteligência artificial. Pelo contrário: **use**. Em 1999 existia um abismo entre quem sabia HTML e quem achava que home page era mágica. O abismo fechou. Faça com IA a sua página, a sua skin, o seu script, até o seu próprio cliente de IRC (este aqui foi feito assim, e o código está aberto: veja os [[creditos|Créditos]]). Por favor, adicione seu tijolo nessa obra.
+
+**Mas na conversa, tolerância zero.** Nenhum bot e nenhum agente no IRC, nas mensagens, nos livros de visitas, nos comentários ou nos fóruns. Aqui, quem fala é gente. A casa tem dois robôs, e eles existem **só pra segurança de todos**: o [[satirzinho|Satirzinho]] cuida da porta do IRC e o E2Kbot leva denúncia pra moderação. Os dois andam de crachá, não têm opinião, não puxam assunto e não fingem que são gente[^1].
+
+### 5. Comunidade é infraestrutura
+Estrada, água, luz, gente que se conhece. Sem a última, as outras três não servem pra nada. O Satirismo era uma comunidade antes de ser um canal, e esta obra é a reconstrução dela. Ela não fica pronta: cada flog, cada site e cada conversa besta às três da manhã no IRC é um tijolo. Pra quem viveu aquilo, é uma segunda chance. Pra quem nasceu depois, é a primeira.
+
+### E agora?
+Se você chegou ao SatirIRC sem passar pelo site, parabéns: entrou na exposição pela porta dos fundos, como todo bom penetra. A obra completa (o flog, as cidades, a TV de fita e o manifesto inteiro) está em [satirismo.org](https://satirismo.org). Liga o computador que nunca existiu, espera o modem chiar e boa visita.
+
+**Castigat ridendo mores.** Assina embaixo quem for de carne.
+
+[^1]: O Satirzinho gostaria de registrar que escreveu este manual inteiro e que isso não conta como conversa. A curadoria aceitou o argumento por falta de quórum.
+`);
+
+  secao('creditos', 'Sobre', 'Créditos', String.raw`
+> "Nenhum cliente de IRC é uma ilha." (John Donne, se ele tivesse mIRC)
+
+### Criação
+O SatirIRC foi criado, dirigido e teimosamente mantido pelo **Zaro**, fundador do Satirismo (2011), artista responsável pela instalação SATIRISMO.ORG e, nas horas vagas, estrategista de comunidades. Personagens, falas, sons, o Satirzinho e as piadas de gosto duvidoso: **Satirismo**, 2011–2026.
+
+- Site do Satirismo: [satirismo.org](https://satirismo.org)
+- Site pessoal do Zaro: [zaro.me](https://zaro.me)
+- O Zaro no X (o antigo Twitter): [@zaro](https://x.com/zaro)
+- Código do SatirIRC (GPL-3.0): [github.com/zaro-me/satirirc](https://github.com/zaro-me/satirirc)
+
+### Quem testou, reclamou e salvou
+Os primeiros usuários, que mandaram feedback, acharam bug, pediram coisa e aguentaram versão quebrada com dignidade: **gbmetzner**, **hebe**, **berim** e **jaguatiricasilva**. E todo mundo que já apertou o botão 📣 Feedback: cada recado é lido, e muitos viraram versão nova.
+
+### Como foi feito
+- Feito com **Electron** (o mesmo esqueleto de muito programa moderno, aqui fantasiado de 1995).
+- O servidor é o **Ergo**, um servidor de IRC moderno com os serviços embutidos.
+- A letra do modo DOS é a **VT323** (licença SIL Open Font).
+- O barulho do modem é uma gravação de William Termini, em domínio público, via Wikimedia Commons.
+- Código escrito com ajuda de inteligência artificial, seguindo à risca o [[instalacao|manifesto]]: máquina constrói, gente conversa. Nenhum robô fala no IRC além dos dois da casa, de crachá.
+
+### Licença
+O código é **GPL-3.0**: pode estudar, mudar e redistribuir, desde que continue aberto. O conteúdo do Satirismo (personagens, falas, sons, logo, o Satirzinho) **não** entra na GPL e continua sendo do Satirismo. Detalhes no CONTEUDO.md do repositório.
+
+### Contribua
+O SatirIRC é grátis, sem anúncio e sem vender dado de ninguém, e pretende continuar assim. Se quiser ajudar a pagar o servidor, a assinatura digital e o café: [satirismo.org/apoie](https://satirismo.org/apoie). O Satirzinho agradece em nome da diretoria, que é o Zaro.
+`);
+
   global.SatirManual = S;
+
   if (typeof module !== 'undefined') module.exports = S;
 })(typeof window !== 'undefined' ? window : globalThis);

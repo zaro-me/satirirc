@@ -715,14 +715,14 @@ body[data-tom-papel="claro"] .mensagens {
 .print-fb img { cursor: zoom-in; }
 .print-fb img.grande { max-height: none; cursor: zoom-out; }
 
-/* cor e formatação: botão A, paleta (Ctrl+K), prévia da linha, assunto do canal */
-.bt-formato { min-width: 0; width: 26px; padding: 0; font-weight: bold; font-family: "Times New Roman", serif; font-size: 15px;
-  background-image: linear-gradient(90deg, #ff0000 0 25%, #009300 25% 50%, #0000fc 50% 75%, #fc7f00 75%); background-size: 14px 3px; background-repeat: no-repeat; background-position: center calc(100% - 3px); }
+/* cor e formatação: paleta (Ctrl+K), prévia da linha, assunto do canal */
 .previa-entrada { flex-shrink: 0; margin-top: 2px; padding: 1px 5px; background: var(--campo); color: var(--campo-texto); box-shadow: var(--afundado);
   font-family: var(--fonte-chat); font-size: calc(var(--tam) - 1px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rotulo-previa { color: var(--texto-fraco); font-style: italic; }
 .paleta { position: fixed; z-index: 1000; width: 300px; padding: 6px; background: var(--face); color: var(--texto); box-shadow: var(--alto), 2px 2px 0 rgba(0,0,0,.35); font-size: 11px; }
 .paleta-titulo { margin-bottom: 4px; color: var(--texto-fraco); }
+.paleta-estado { margin-bottom: 4px; min-height: 16px; }
+.amostra-estado { padding: 0 2px; border: 1px dotted var(--sombra); font-family: var(--fonte-chat); }
 .cores-basicas { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
 .cores-mais { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1px; margin-top: 3px; }
 .cor-paleta { height: 22px; min-width: 0; padding: 0; border: 1px solid #000; cursor: pointer; font: bold 10px Tahoma, sans-serif; color: #000; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
@@ -741,8 +741,6 @@ body.sem-cores-mirc .linha .mx, body[data-paleta="mono"] .linha .mx { color: inh
 .exemplo-minha-cor { font-family: var(--fonte-chat); padding: 1px 4px; background: var(--campo); color: var(--campo-texto); box-shadow: var(--afundado); }
 body[data-modo="escuro"] .paleta { box-shadow: none; border: 1px solid #aaa; }
 body[data-modo="escuro"] .previa-entrada { box-shadow: none; border-top: 1px dashed #555; }
-body[data-modo="escuro"] .bt-formato { font-family: "VT323", monospace; font-size: 18px; }
-body[data-modo="escuro"] .bt-formato::before, body[data-modo="escuro"] .bt-formato::after { content: none; }
 
 /* Manual (F1): índice + busca à esquerda, o texto à direita */
 .modal.manual { width: min(1000px, calc(100vw - 24px)); }

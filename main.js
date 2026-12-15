@@ -507,14 +507,14 @@ ipcMain.on('p2p:mostrar', (_e, caminho) => {
 // ---------------------------------------------------------------- arquivos do IRC (satirismo.org/arq)
 // O upload sai daqui (não da página), com o JWT que o Ergo assinou via EXTJWT.
 const ARQUIVOS = (process.env.SATIRIRC_ARQUIVOS || 'https://satirismo.org').replace(/\/+$/, '');
-const MAX_ENVIO = 25 * 1024 * 1024;
+const MAX_ENVIO = 5 * 1024 * 1024;
 const ehLinkDeArquivo = (url) => typeof url === 'string' && url.startsWith(ARQUIVOS + '/arq/') && /^\/arq\/[a-z0-9]{12}\/[^/?#]+$/.test(url.slice(ARQUIVOS.length));
 
 ipcMain.handle('arquivos:enviar', async (_e, nome, bytes, token) => {
   try {
     const buf = Buffer.from(bytes || []);
     if (!buf.length) return { erro: 'arquivo vazio' };
-    if (buf.length > MAX_ENVIO) return { erro: 'grande demais (máximo 25 MB)' };
+    if (buf.length > MAX_ENVIO) return { erro: 'grande demais (máximo 5 MB)' };
     const r = await fetch(`${ARQUIVOS}/arq/enviar?nome=${encodeURIComponent(String(nome || 'arquivo'))}`, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + String(token || ''), 'Content-Type': 'application/octet-stream' },
@@ -708,8 +708,9 @@ function rodarRoteiroDeTeste(arquivo) {
   // Mouse "de verdade": passa pelo Chromium igual um mouse físico, não é evento de mentirinha do DOM.
   ipcMain.handle('teste:mouse', async (_e, passos) => {
     for (const p of passos) {
-      const mods = [...(p.modifiers || []), ...((p.type === 'mouseMove' && p.segurando) || p.type === 'mouseDown' ? ['leftButtonDown'] : [])];
-      janela.webContents.sendInputEvent({ type: p.type, x: Math.round(p.x), y: Math.round(p.y), button: 'left', clickCount: 1, modifiers: mods });
+      const botao = p.button || 'left';
+      const mods = [...(p.modifiers || []), ...((p.type === 'mouseMove' && p.segurando) || p.type === 'mouseDown' ? [botao + 'ButtonDown'] : [])];
+      janela.webContents.sendInputEvent({ type: p.type, x: Math.round(p.x), y: Math.round(p.y), button: botao, clickCount: 1, modifiers: mods });
       await new Promise((r) => setTimeout(r, p.espera ?? 20));
     }
     return true;

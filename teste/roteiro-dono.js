@@ -55,18 +55,35 @@ rodar(async () => {
   S.voltar();
   await esperar(() => !r().irc.ausente && r().irc.nick === 'zaro', 6000, 'voltar');
 
-  // Arquivo: solta um .mp3 na janela do canal -> EXTJWT -> arquivos.py de teste -> link no canal.
+  // Arquivo no canal foi aposentado (0.1h): soltar um arquivo na janela do canal só explica o /direto.
+  // O satirismo.org/arq agora só guarda som (é o que leva o /som de som próprio pra quem não tem).
   {
     const chave = S.bufferFoco().chave;
     const painel = document.querySelector(`.painel[data-chave="${CSS.escape(chave)}"]`);
     const dt = new DataTransfer();
-    dt.items.add(new File([new Uint8Array(4000).map((_, i) => i % 251)], 'bom dia grupo.mp3', { type: 'audio/mpeg' }));
+    dt.items.add(new File([new Uint8Array(4000)], 'nudes.jpg', { type: 'image/jpeg' }));
     painel.querySelector('.mensagens').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-    await esperar(() => textoTela().includes('📎 bom dia grupo.mp3 (4 KB)'), 10000, 'link do arquivo no canal');
+    await esperar(() => textoTela().includes('Arquivo no canal foi aposentado'), 5000, 'aviso de arquivo no canal');
+    await dormir(800);
+    verificar(!textoTela().includes('📎'), 'arquivo solto no canal não sobe nada: explica o /direto');
+    S.processar('/enviar');
+    await dormir(300);
+    verificar(!document.querySelector('input[type=file]'), '/enviar no canal nem abre a escolha de arquivo');
+    // O serviço: som entra, o resto não.
+    const token = await r().irc.pedirJwt();
+    const mp3 = new Uint8Array(4000).map((_, i) => (i < 3 ? [73, 68, 51][i] : i % 251));
+    const ok = await window.ponte.arquivos.enviar('bom dia grupo.mp3', mp3, token);
+    verificar(ok.url && /\/arq\/[a-z0-9]{12}\/bom%20dia%20grupo\.mp3$/.test(ok.url), 'som sobe pro /arq: ' + (ok.url || ok.erro));
+    const foto = await window.ponte.arquivos.enviar('foto.mp3', new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]), await r().irc.pedirJwt());
+    verificar(foto.erro && /som de verdade/.test(foto.erro), 'foto disfarçada de .mp3 recusada: ' + foto.erro);
+    const pdf = await window.ponte.arquivos.enviar('doc.pdf', new Uint8Array([37, 80, 68, 70]), await r().irc.pedirJwt());
+    verificar(pdf.erro && /só entra som/.test(pdf.erro), 'pdf recusado: ' + pdf.erro);
+    // Link de som colado no canal: ouvir e guardar em Meus sons.
+    r().irc.mensagem('#SATIRISMO.ORG', 'escuta: ' + ok.url);
+    await esperar(() => [...painel.querySelectorAll('a.link')].some((x) => x.dataset.url.includes('/arq/')), 5000, 'link no canal');
     const a = [...painel.querySelectorAll('a.link')].find((x) => x.dataset.url.includes('/arq/'));
-    verificar(a && /\/arq\/[a-z0-9]{12}\/bom%20dia%20grupo\.mp3$/.test(a.dataset.url), 'link curto do arquivo: ' + (a && a.dataset.url));
     const baixado = await window.ponte.arquivos.ouvir(a.dataset.url);
-    verificar(baixado.bytes && baixado.bytes.length === 4000 && baixado.bytes[250] === 250, 'o arquivo volta inteiro pelo link');
+    verificar(baixado.bytes && baixado.bytes.length === 4000 && baixado.bytes[250] === 250, 'o som volta inteiro pelo link');
     a.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 200, clientY: 200 }));
     await esperar(() => !document.querySelector('#menu-flutuante').hidden, 3000, 'menu do link de som');
     await T.foto('22-link-de-som');
@@ -74,7 +91,7 @@ rodar(async () => {
     await esperar(async () => (await window.ponte.sons.listar()).includes('bom dia grupo.mp3'), 8000, 'som guardado');
     verificar(true, 'som do link guardado em Meus sons');
     // Sem conta não sobe: o serviço recusa token sem "account".
-    const semConta = await window.ponte.arquivos.enviar('x.txt', new Uint8Array([1, 2, 3]), 'lixo.lixo.lixo');
+    const semConta = await window.ponte.arquivos.enviar('x.mp3', new Uint8Array([73, 68, 51]), 'lixo.lixo.lixo');
     verificar(semConta.erro && /logado/.test(semConta.erro), 'upload sem login recusado: ' + semConta.erro);
   }
 
@@ -116,22 +133,20 @@ rodar(async () => {
   await esperar(async () => (await window.ponte.conversas.ler('satirismo', 'Satirzinho', 10)).some((l) => l.includes('<Satirzinho> Não respondo PV')), 5000, 'resposta no .txt');
   verificar(true, 'resposta da outra pessoa também');
 
-  // Arquivo em conversa privada vai direto (P2P). Se a conexão direta não abre, plano B: /arq.
+  // Arquivo em conversa privada vai direto (P2P). Se a conexão direta não abre, não tem plano B pelo servidor.
   {
     const b = S.buffer(r(), 'Satirzinho', 'pv');
-    S.enviarArquivo(b, new File([new Uint8Array(5000)], 'plano b.txt'));
-    const t = () => [...S.P2P.lista.values()].find((x) => x.nome === 'plano b.txt');
+    S.enviarArquivo(b, new File([new Uint8Array(5000)], 'direto.txt'));
+    const t = () => [...S.P2P.lista.values()].find((x) => x.nome === 'direto.txt');
     await esperar(() => t() && t().estado === 'oferecido', 3000, 'oferta direta');
     verificar(true, 'em conversa privada o arquivo é oferecido direto');
     S.P2P._falhar(t(), 'teste: roteador fechado');
-    const botaoPlanoB = () => [...document.querySelectorAll('.linha.t-transfer button')].find((x) => x.textContent === 'Mandar pelo servidor');
-    await esperar(botaoPlanoB, 3000, 'botão do plano B');
-    await dormir(1500);
-    verificar(!(b.linhas || []).some((l) => l.tipo === 'msg' && /📎 plano b/.test(l.texto)), 'plano B não sobe nada sozinho (só com clique)');
-    botaoPlanoB().click();
-    await esperar(() => (b.linhas || []).some((l) => l.tipo === 'msg' && /📎 plano b\.txt \(5 KB\): http:\/\/127\.0\.0\.1:18099\/arq\//.test(l.texto)), 10000, 'plano B pelo /arq');
-    verificar(b.linhas.some((l) => l.tipo === 'transfer' && /Plano B/.test(l.t.planoB || '')), 'plano B: com o clique, mandou pelo satirismo.org/arq e colou o link');
-    verificar(!botaoPlanoB(), 'botão do plano B some depois de usado');
+    await esperar(() => (b.linhas || []).some((l) => l.tipo === 'transfer' && l.t.estado === 'falhou'), 3000, 'falha');
+    S.focar(b.chave);
+    await dormir(1000);
+    verificar(![...document.querySelectorAll('.linha.t-transfer button')].some((x) => x.textContent === 'Mandar pelo servidor'), 'sem plano B pelo servidor');
+    verificar([...document.querySelectorAll('.linha.t-transfer')].some((x) => x.textContent.includes('Drive, WeTransfer')), 'a falha sugere mandar um link');
+    verificar(!(b.linhas || []).some((l) => l.tipo === 'msg' && /📎/.test(l.texto)), 'nada subiu pro servidor');
   }
 
   // Explorador (o servidor falso segura o LIST por 5s, igual o Ergo faz com 60s).

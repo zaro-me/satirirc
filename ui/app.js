@@ -246,11 +246,7 @@
     const topico = el('div', { class: 'topico' });
     const icone = el('span', { class: 'titulo-icone', text: '#' });
     const previa = el('div', { class: 'previa-entrada', hidden: true });
-    const botaoFormato = el('button', {
-      type: 'button', class: 'bt95 bt-formato', title: 'Cor e formatação (Ctrl+K)', text: 'A',
-      onmousedown: (e) => e.preventDefault(), onclick: () => (paleta ? fecharPaleta() : abrirPaleta(entrada, botaoFormato)),
-    });
-    const j = { chave, titulo, nicks, mensagens, entrada, topico, icone, previa, botaoFormato, x: 0, y: 0, w: 0.6, h: 0.6, estado: 'normal', ordem: ++ordemCriacao };
+    const j = { chave, titulo, nicks, mensagens, entrada, topico, icone, previa, x: 0, y: 0, w: 0.6, h: 0.6, estado: 'normal', ordem: ++ordemCriacao };
     const barra = el('div', { class: 'barra-titulo' },
       icone, titulo,
       el('span', { class: 'botoes-titulo' },
@@ -262,7 +258,7 @@
       barra, topico,
       el('div', { class: 'corpo' }, mensagens, nicks),
       previa,
-      el('form', { class: 'form-entrada', autocomplete: 'off', onsubmit: (e) => { e.preventDefault(); enviarEntrada(j); } }, entrada, botaoFormato),
+      el('form', { class: 'form-entrada', autocomplete: 'off', onsubmit: (e) => { e.preventDefault(); enviarEntrada(j); } }, entrada),
       alca);
     entrada.addEventListener('input', () => atualizarPrevia(entrada, previa));
     // Botão direito no título ou no assunto: o menu da janela (com "Mudar o assunto" no canal).
@@ -665,45 +661,59 @@
     if (a !== z && k !== 'o') trocarTexto(input, a, z, c + input.value.slice(a, z) + c);
     else trocarTexto(input, a, z, c);
   }
-  // Cor: se o cursor está logo depois de um \c (ou \c4), completa; com seleção, embrulha e tira a cor no fim.
+  // Cor: se o cursor está logo depois de um \c (\c4, \c04,01...), troca a letra ou o fundo dele;
+  // senão põe um código novo. Com seleção, embrulha e deixa o cursor logo depois do código (pra
+  // o próximo clique na paleta mexer nele).
+  const RE_COR_FIM = () => new RegExp(cod('cor').replace(/\\/g, '\\\\') + '(\\d{0,2})(?:,(\\d{0,2}))?$');
+  function corNoCursor(input) {
+    const m = RE_COR_FIM().exec(input.value.slice(0, input.selectionStart));
+    return m && input.selectionStart === input.selectionEnd ? { ini: m.index, fg: m[1] || '', bg: m[2] || '' } : null;
+  }
   function inserirCor(input, n, fundo) {
     const [a, z] = [input.selectionStart, input.selectionEnd];
     const c = cod('cor');
-    const esc = c.replace(/\\/g, '\\\\');
-    const m = new RegExp(esc + '(\\d{0,2})(,\\d{0,2})?$').exec(input.value.slice(0, a));
+    const novo = (fg, bg) => c + (fg || (bg ? '99' : '')) + (bg ? ',' + bg : '');
     if (a !== z) {
-      const abre = fundo ? `${c}99,${dois(n)}` : `${c}${dois(n)}`;
-      return trocarTexto(input, a, z, abre + input.value.slice(a, z) + c);
+      const abre = fundo ? novo('', dois(n)) : novo(dois(n), '');
+      trocarTexto(input, a, z, abre + input.value.slice(a, z) + c, a + abre.length);
+      return;
     }
-    if (!fundo) {
-      if (m && !m[1] && !m[2]) return trocarTexto(input, a, a, dois(n));
-      return trocarTexto(input, a, a, c + dois(n));
-    }
-    if (m && m[1] && !m[2]) return trocarTexto(input, a, a, ',' + dois(n));
-    if (m && !m[1] && !m[2]) return trocarTexto(input, a, a, '99,' + dois(n));
-    return trocarTexto(input, a, a, `${c}99,${dois(n)}`);
+    const m = corNoCursor(input);
+    if (m) trocarTexto(input, m.ini, a, fundo ? novo(m.fg, dois(n)) : novo(dois(n), m.bg));
+    else trocarTexto(input, a, a, fundo ? novo('', dois(n)) : novo(dois(n), ''));
   }
 
-  // A paleta do Ctrl+K (e do botão A da linha): clique = cor da letra, botão direito = fundo.
+  // A paleta do Ctrl+K: clique = cor da letra, botão direito = fundo. Fica aberta pra escolher as
+  // duas (e o negrito...); fecha com Esc, clique fora, Enter, ou quando a pessoa volta a escrever.
   let paleta = null;
-  function fecharPaleta() { if (paleta) { paleta.remove(); paleta = null; } }
+  let fecharPaletaExtra = null;
+  function fecharPaleta() { if (paleta) { paleta.remove(); paleta = null; } if (fecharPaletaExtra) { fecharPaletaExtra(); fecharPaletaExtra = null; } }
   function abrirPaleta(input, ancora, { depoisDoK = false } = {}) {
     fecharPaleta();
+    const estado = el('div', { class: 'paleta-estado' });
+    const nomeCor = (s) => { const n = Number(s); return n === 99 ? 'a normal' : `${dois(n)}${n < 16 ? ' ' + F.NOMES[n] : ''}`; };
+    const mostrarEstado = () => {
+      const m = corNoCursor(input);
+      estado.replaceChildren(m && (m.fg || m.bg)
+        ? el('span', {}, `Letra: ${m.fg ? nomeCor(m.fg) : 'a normal'} · Fundo: ${m.bg ? nomeCor(m.bg) : 'nenhum'} `, el('span', { class: 'amostra-estado' }, formatar('\x03' + (m.fg || '99') + (m.bg ? ',' + m.bg : '') + ' Assim ')))
+        : el('span', { text: 'Escolha a letra (clique) e o fundo (botão direito).' }));
+    };
     const amostra = (n, peq) => el('button', {
       type: 'button', class: `cor-paleta${peq ? ' peq' : ''}`, title: `${n}${n < 16 ? ' ' + F.NOMES[n] : ''} (botão direito: fundo)`,
       style: `background:${F.corHex(n)}`, text: peq ? '' : String(n),
       onmousedown: (e) => e.preventDefault(),
-      onclick: () => { inserirCor(input, n, false); fecharPaleta(); },
-      oncontextmenu: (e) => { e.preventDefault(); inserirCor(input, n, true); fecharPaleta(); },
+      onclick: () => { inserirCor(input, n, false); mostrarEstado(); },
+      oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); inserirCor(input, n, true); mostrarEstado(); },
     });
     const botao = (rotulo, titulo, k, estilo = '') => el('button', {
       type: 'button', class: 'bt95 bt-formato-item', title: titulo, style: estilo, text: rotulo,
-      onmousedown: (e) => e.preventDefault(), onclick: () => { inserirEstilo(input, k); fecharPaleta(); },
+      onmousedown: (e) => e.preventDefault(), onclick: () => { inserirEstilo(input, k); mostrarEstado(); },
     });
     const mais = el('div', { class: 'cores-mais', hidden: true }, ...Array.from({ length: 83 }, (_, i) => amostra(16 + i, true)));
     const b = usaBarras();
     paleta = el('div', { class: 'paleta janela95', role: 'dialog' },
       el('div', { class: 'paleta-titulo', text: 'Clique: cor da letra · Botão direito: fundo' }),
+      estado,
       el('div', { class: 'cores-basicas' }, ...Array.from({ length: 16 }, (_, i) => amostra(i))),
       el('button', { type: 'button', class: 'bt-link', text: 'mais cores (16 a 98) ▾', onmousedown: (e) => e.preventDefault(), onclick: (e) => { mais.hidden = !mais.hidden; e.currentTarget.textContent = mais.hidden ? 'mais cores (16 a 98) ▾' : 'menos cores ▴'; } }),
       mais,
@@ -719,8 +729,13 @@
     const w = paleta.offsetWidth, h = paleta.offsetHeight;
     paleta.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, depoisDoK ? r.left + 20 : r.right - w)) + 'px';
     paleta.style.top = Math.max(4, r.top - h - 4) + 'px';
-    const fora = (e) => { if (paleta && !paleta.contains(e.target) && e.target !== ancora) { fecharPaleta(); document.removeEventListener('mousedown', fora, true); } };
+    mostrarEstado();
+    const fora = (e) => { if (paleta && !paleta.contains(e.target) && e.target !== ancora) fecharPaleta(); };
+    // Digitou de verdade (não foi a paleta que mexeu): a escolha acabou.
+    const digitou = (e) => { if (e.isTrusted) fecharPaleta(); };
     setTimeout(() => document.addEventListener('mousedown', fora, true), 0);
+    input.addEventListener('input', digitou);
+    fecharPaletaExtra = () => { document.removeEventListener('mousedown', fora, true); input.removeEventListener('input', digitou); };
   }
 
   // Prévia em cima da linha, quando ela tem código de cor (\c4 ou o invisível).
@@ -736,7 +751,15 @@
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return false;
     const k = { KeyB: 'b', KeyI: 'i', KeyU: 'u', KeyO: 'o', KeyR: 'r' }[e.code];
     if (k) { e.preventDefault(); inserirEstilo(input, k); return true; }
-    if (e.code === 'KeyK') { e.preventDefault(); trocarTexto(input, input.selectionStart, input.selectionEnd, cod('cor')); abrirPaleta(input, input, { depoisDoK: true }); return true; }
+    if (e.code === 'KeyK') {
+      e.preventDefault();
+      const [a, z] = [input.selectionStart, input.selectionEnd];
+      // Com seleção: embrulha (\c...texto\c) e deixa o cursor logo depois do primeiro \c, pra paleta pintar.
+      if (a !== z) trocarTexto(input, a, z, cod('cor') + input.value.slice(a, z) + cod('cor'), a + cod('cor').length);
+      else trocarTexto(input, a, z, cod('cor'));
+      abrirPaleta(input, input, { depoisDoK: true });
+      return true;
+    }
     return false;
   }
 
@@ -788,7 +811,7 @@
           else if (t.estado === 'transferindo') div.append(`Mandando ${nome} pra ${t.nick}: ${pct}%${vel} `, cancelar);
           else if (t.estado === 'finalizando') div.append(`${nome}: tudo enviado, esperando ${t.nick} confirmar...`);
           else if (t.estado === 'concluido') div.append(`${nome} entregue pra ${t.nick}, direto, sem passar pelo servidor.`);
-          else div.append(`${nome} pra ${t.nick}: ${fimDaTransferencia(t)} `, t.podePlanoB ? bt('Mandar pelo servidor', () => planoB(t)) : '');
+          else div.append(`${nome} pra ${t.nick}: ${fimDaTransferencia(t)} `);
         }
         div.dataset.transfer = t.id;
         break;
@@ -1188,7 +1211,7 @@
       ['Arquivo', [
         ['Conectar no SATIRISMO.ORG', () => conectarRede('satirismo', { manual: true }), { se: () => !redes.get('satirismo')?.irc.conectado }],
         ['Outras redes / servidores...', () => dialogoServidores()],
-        ['Enviar arquivo...', () => escolherArquivo(bufferFoco()), { se: emCanalOuPv }],
+        ['Mandar arquivo direto (P2P)...', () => escolherArquivo(bufferFoco()), { se: () => bufferFoco()?.tipo === 'pv' }],
         '-',
         ['Desconectar desta rede', () => desconectarRede(redeFoco()), { se: () => !!redeFoco()?.irc.conectado }],
         ['Reconectar esta rede', () => reconectar(redeFoco()), { se: () => !!redeFoco() }],
@@ -1255,6 +1278,7 @@
         ['Manual: cores e formatação', () => abrirManual('cores')],
         ['Manual: dono de canal', () => abrirManual('dono-de-canal')],
         ['Manual: NickServ, ChanServ e cia.', () => abrirManual('servicos')],
+        ['Manual: a instalação e os créditos', () => abrirManual('instalacao')],
         ['Mandar feedback (bug, ideia, xingamento)...', () => abrirFeedback()],
         ['Procurar versão nova...', () => procurarAtualizacao()],
         ['Aviso: só pra maiores de 18', () => mostrarAvisoDeIdade()],
@@ -3248,8 +3272,7 @@
     ['/fala louco', 'fala de personagem (hipster, tiozaro, paze, saro, louco, mansur, ernesto, coppelli, satanboy, magalzao, sessenta3, screw, bielfael, esfregar, satirzinho, ou o autor de uma fala sua)'],
     ['/som nome [texto]', 'toca um som pra todo mundo que tem o mesmo (ex.: /som legal-demais)'],
     ['/semsom  /comsom', 'desliga/liga os /som no canal pra todo mundo (modo +C, precisa ser @)'],
-    ['/enviar', 'manda um arquivo. No canal: sobe pro satirismo.org/arq (até 25 MB) e cola o link. Na conversa privada: vai direto. Ou arrasta o arquivo pra janela'],
-    ['/direto apelido', 'manda um arquivo direto pro computador da pessoa (sem limite de tamanho, não passa pelo servidor; ela precisa aceitar)'],
+    ['/direto apelido', 'manda um arquivo direto pro computador da pessoa (sem limite de tamanho, não passa pelo servidor; ela precisa aceitar). Ou arrasta o arquivo na conversa privada'],
     ['/arco texto', 'texto colorido'],
     ['/dado · /moeda · /8ball pergunta', 'sorte e azar'],
     ['/whois apelido', 'quem é a pessoa'],
@@ -3288,8 +3311,8 @@
   // ---------------------------------------------------------------- o Manual (a wiki do Satirzinho)
 
   const semAcento = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  // «código», **negrito**, *itálico*, [[id|link]], [^1] nota
-  const INLINE_RE = /«([^»]*)»|\*\*([^*]+)\*\*|\*([^*\s][^*]*?)\*|\[\[([^|\]]+)\|([^\]]+)\]\]|\[\^(\d+)\]/g;
+  // «código», **negrito**, *itálico*, [[id|link]], [^1] nota, [texto](https://link de fora)
+  const INLINE_RE = /«([^»]*)»|\*\*([^*]+)\*\*|\*([^*\s][^*]*?)\*|\[\[([^|\]]+)\|([^\]]+)\]\]|\[\^(\d+)\]|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
   function manualInline(texto, ir) {
     const out = [];
     let ult = 0;
@@ -3299,7 +3322,8 @@
       else if (m[2] !== undefined) out.push(el('b', {}, ...manualInline(m[2], ir)));
       else if (m[3] !== undefined) out.push(el('i', {}, ...manualInline(m[3], ir)));
       else if (m[4] !== undefined) out.push(el('a', { href: '#', class: 'link-manual', text: m[5], dataset: { secao: m[4] }, onclick: (e) => { e.preventDefault(); ir(m[4]); } }));
-      else out.push(el('sup', { class: 'nota-ref', text: m[6] }));
+      else if (m[6] !== undefined) out.push(el('sup', { class: 'nota-ref', text: m[6] }));
+      else out.push(el('a', { href: '#', class: 'link link-fora', text: m[7], title: m[8], dataset: { url: m[8] } }));
       ult = m.index + m[0].length;
     }
     if (ult < texto.length) out.push(texto.slice(ult));
@@ -3428,6 +3452,8 @@
       const mk = marcarBusca(leitura, busca.value.trim());
       if (mk) mk.scrollIntoView({ block: 'center' });
       mostrarIndice();
+      const marcado = indice.querySelector('.item-manual.atual');
+      if (marcado) marcado.scrollIntoView({ block: 'nearest' });
     }
     busca.addEventListener('input', () => {
       const achadas = mostrarIndice();
@@ -3451,6 +3477,7 @@
     });
   }
 
+  const linkFora = (url, texto) => el('a', { href: url, text: texto, onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (P) P.abrirLink(url); else window.open(url, '_blank', 'noopener'); } });
   function popupSobre() {
     modal({
       titulo: 'Sobre o SatirIRC',
@@ -3461,7 +3488,9 @@
         el('p', { text: 'Resgatando conexões humanalógicas em tempos de psicose I.A.' }),
         el('p', { text: 'Castigat Ridendo Mores.' }),
         ...responsabilidade(),
-        el('p', { class: 'dica' }, 'satirismo.org + ', el('a', { href: 'https://x.com/zaro', text: '@zaro', onclick: (e) => { e.preventDefault(); if (P) P.abrirLink('https://x.com/zaro'); else window.open('https://x.com/zaro'); } }), ' versão dev. 2026'))),
+        el('p', { class: 'dica' }, 'satirismo.org + ', linkFora('https://x.com/zaro', '@zaro'), ' · ', linkFora('https://zaro.me', 'zaro.me'), ' · ',
+          linkFora('https://github.com/zaro-me/satirirc', 'código no GitHub (GPL-3.0)'), ' · versão dev. 2026'),
+        el('p', { class: 'dica' }, el('a', { href: '#', text: 'Créditos completos e a instalação artística (no Manual)', onclick: (e) => { e.preventDefault(); abrirManual('creditos'); } })))),
       botoes: [{ texto: 'OK', valor: 'ok', primario: true }],
       cancelar: 'ok',
     });
@@ -3523,14 +3552,13 @@
     };
     inp.addEventListener('input', atualizar);
     inp.addEventListener('keydown', (e) => teclaDeFormato(e, inp));
-    const bt = el('button', { type: 'button', class: 'bt95 bt-formato', text: 'A', title: 'Cor e formatação (Ctrl+K)', onmousedown: (e) => e.preventDefault(), onclick: () => (paleta ? fecharPaleta() : abrirPaleta(inp, bt)) });
     atualizar();
     const res = await modal({
       titulo: `Assunto de ${b.nome}`,
       classe: 'dialogo-topico',
       corpo: el('div', {},
-        el('label', { class: 'campo' }, el('span', { text: usaBarras() ? 'Novo assunto (cor: \\c4 ou \\c4,1 · negrito: \\b · itálico: \\i · ou o botão A):' : 'Novo assunto (Ctrl+K cor, Ctrl+B negrito, ou o botão A):' }),
-          el('span', { class: 'linha-tecla' }, inp, bt)),
+        el('label', { class: 'campo' }, el('span', { text: usaBarras() ? 'Novo assunto (cor: \\c4 ou \\c4,1 · negrito: \\b · itálico: \\i · ou Ctrl+K pra paleta):' : 'Novo assunto (Ctrl+K cor, Ctrl+B negrito):' }),
+          inp),
         el('div', { class: 'rotulo', text: 'Vai ficar assim:' }), previa, conta),
       botoes: [{ texto: 'Mudar', valor: 'ok', primario: true }, { texto: 'Apagar o assunto', valor: 'apagar' }, { texto: 'Cancelar', valor: 'cancelar' }],
       aoAbrir: () => setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 40),
@@ -3595,13 +3623,13 @@
   // ---------------------------------------------------------------- arquivos (satirismo.org/arq)
   // Só na rede do Satirismo e logado numa conta: o Ergo assina um JWT (EXTJWT) que prova
   // a conta, o processo principal sobe o arquivo e o link vai pra conversa.
-  const MAX_ARQ = 25 * 1024 * 1024;
   const tamBonito = (n) => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
   const LINK_SOM = /\/arq\/[a-z0-9]{12}\/[^/?#]+\.(mp3|ogg|oga|opus|wav|m4a|flac)$/i;
 
   // ---------------------------------------------------------------- transferência direta (ui/p2p.js)
   // Em conversa privada o arquivo vai direto (WebRTC), sem limite de tamanho e sem passar pelo
-  // servidor. Se a conexão direta não abrir, o plano B é o satirismo.org/arq (logado, até 25 MB).
+  // servidor. Não tem plano B pelo servidor: desde a 0.1h o satirismo.org/arq só guarda os sons do /som
+  // (arquivo qualquer no servidor ficava no ar até alguém perceber se era impróprio).
   const transferencias = new Map();   // id -> item da linha
   const P2P = (window.SatirP2P && P && P.direto) ? window.SatirP2P.criar({
     mandar: (redeId, nick, texto) => {
@@ -3613,7 +3641,7 @@
   }) : null;
 
   function fimDaTransferencia(t) {
-    const planoB = t.planoB ? ` ${t.planoB}` : '';
+    const planoB = t.papel === 'envia' && (t.estado === 'falhou' || t.estado === 'expirou') ? ' Se não passar de jeito nenhum: Drive, WeTransfer ou similar, e manda o link.' : '';
     if (t.estado === 'expirou') return `a oferta expirou (${t.papel === 'envia' ? `${t.nick} não aceitou; talvez não use SatirIRC` : 'você não respondeu'}).${planoB}`;
     if (t.estado === 'falhou') return `não rolou: ${t.motivo}.${planoB}`;
     return `${t.motivo || t.estado}.${planoB}`;
@@ -3634,17 +3662,6 @@
         if (P) P.chamarAtencao(`${t.nick} quer te mandar um arquivo`, `${t.nome} (${tamBonito(t.tamanho)})`);
       }
     }
-    // Plano B de quem manda: a conexão direta não abriu (ou a pessoa não usa SatirIRC).
-    // Só com clique: pelo servidor o arquivo fica 30 dias lá e quem tiver o link baixa.
-    if (t.papel === 'envia' && (t.estado === 'falhou' || t.estado === 'expirou') && !t.planoB) {
-      if (r.def.padrao && r.irc.conta && t.tamanho <= MAX_ARQ) {
-        t.planoB = 'Plano B: mandar pelo satirismo.org/arq (fica lá 30 dias, e quem tiver o link baixa).';
-        t.podePlanoB = true;
-      } else {
-        t.planoB = t.tamanho > MAX_ARQ ? 'Grande demais pro plano B (satirismo.org/arq aceita até 25 MB).'
-          : 'O plano B (satirismo.org/arq) só funciona logado no SATIRISMO.ORG.';
-      }
-    }
     for (const velha of document.querySelectorAll(`.linha[data-transfer="${t.id}"]`)) velha.replaceWith(desenharLinha(item));
     if (t.estado === 'falhou' && t.falhaDeRede && !t.avisouFalha) { t.avisouFalha = true; popupFalhaP2P(t); }
   }
@@ -3659,10 +3676,8 @@
       el('li', {}, el('b', { text: 'Firewall do Windows' }), ': se apareceu um aviso do Firewall e alguém clicou em Cancelar, libera o SatirIRC em ',
         'Segurança do Windows → Firewall → Permitir um aplicativo pelo firewall.'),
       el('li', {}, el('b', { text: 'VPN ou antivírus com "proteção de rede"' }), ': desliga um minutinho e tenta de novo.'),
-      envio && t.tamanho > MAX_ARQ ? el('li', {}, el('b', { text: 'Arquivo grande' }),
-        `: o servidor do Satirismo só guarda até 25 MB. Pra ${tamBonito(t.tamanho)}, sobe no Google Drive, WeTransfer ou similar e manda o link aqui.`) : null);
+      envio ? el('li', {}, el('b', { text: 'Não passou mesmo?' }), ': sobe no Google Drive, WeTransfer ou similar e manda o link aqui.') : null);
     const botoes = [];
-    if (envio && t.podePlanoB) botoes.push({ texto: 'Mandar pelo servidor', valor: 'planoB', primario: true });
     if (envio && t.arquivo) botoes.push({ texto: 'Tentar de novo', valor: 'denovo', primario: !botoes.length });
     botoes.push({ texto: 'Fechar', valor: 'fechar', primario: !botoes.length });
     const res = await modal({
@@ -3676,51 +3691,25 @@
       botoes,
       cancelar: 'fechar',
     });
-    if (res.botao === 'planoB') planoB(t);
-    else if (res.botao === 'denovo' && r && t.arquivo && r.irc.registrado) P2P.oferecer(r.id, t.nick, t.arquivo);
-  }
-
-  function planoB(t) {
-    const r = redes.get(t.rede);
-    if (!r || !t.podePlanoB || !t.arquivo) return;
-    t.podePlanoB = false;
-    t.planoB = 'Plano B: mandando pelo satirismo.org/arq.';
-    const f = t.arquivo;
-    t.arquivo = null;
-    mostrarTransferencia(t);
-    enviarPeloServidor(buffer(r, t.nick, 'pv'), f);
+    if (res.botao === 'denovo' && r && t.arquivo && r.irc.registrado) P2P.oferecer(r.id, t.nick, t.arquivo);
   }
 
   function enviarDireto(b, f) {
     if (!b.rede.irc.registrado) return info(b, 'Não está conectado.', 'erro');
     if (!f.size) return info(b, `${f.name} está vazio.`, 'erro');
-    if (!P2P) return enviarPeloServidor(b, f);
+    if (!P2P) return info(b, 'Mandar arquivo só funciona no app.', 'erro');
     P2P.oferecer(b.rede.id, b.nome, f);
   }
+  const AVISO_SEM_CANAL = 'Arquivo no canal foi aposentado: coisa imprópria ficava no ar até alguém perceber. Manda direto pra pessoa: /direto apelido (ou arrasta o arquivo na conversa privada com ela).';
 
   async function enviarArquivo(b, f) {
-    if (b && b.tipo === 'pv' && P2P) return enviarDireto(b, f);
-    return enviarPeloServidor(b, f);
-  }
-
-  async function enviarPeloServidor(b, f) {
-    if (!b || b.tipo === 'status') return aviso('Abre um canal ou uma conversa pra mandar o arquivo.', 'erro');
-    const irc = b.rede.irc;
-    if (!b.rede.def.padrao) return info(b, 'Arquivo só dá pra mandar na rede do SATIRISMO.ORG (os links ficam em satirismo.org/arq).', 'erro');
-    if (!irc.registrado) return info(b, 'Não está conectado.', 'erro');
-    if (!irc.conta) return info(b, 'Pra mandar arquivo precisa estar logado numa conta. Comandos → Registrar meu apelido (ou Identificar no NickServ).', 'erro');
-    if (!P || !P.arquivos) return info(b, 'Mandar arquivo só funciona no app.', 'erro');
-    if (!f.size) return info(b, `${f.name} está vazio.`, 'erro');
-    if (f.size > MAX_ARQ) return info(b, `${f.name} tem ${tamBonito(f.size)}; o máximo é 25 MB. Manda um link do Drive, sei lá.`, 'erro');
-    info(b, `Enviando ${f.name} (${tamBonito(f.size)})...`);
-    let token;
-    try { token = await irc.pedirJwt(); } catch (e) { return info(b, 'O servidor não liberou o envio: ' + e.message, 'erro'); }
-    const r = await P.arquivos.enviar(f.name, new Uint8Array(await f.arrayBuffer()), token);
-    if (r.erro) return info(b, `Não deu pra mandar ${f.name}: ${r.erro}`, 'erro');
-    irc.mensagem(b.nome, `📎 ${r.nome} (${tamBonito(r.tamanho)}): ${r.url}`);
+    if (!b || b.tipo === 'status') return aviso('Abre a conversa privada com a pessoa pra mandar o arquivo.', 'erro');
+    if (b.tipo !== 'pv') return info(b, AVISO_SEM_CANAL, 'erro');
+    return enviarDireto(b, f);
   }
   function escolherArquivo(b) {
-    if (!b || b.tipo === 'status') return aviso('Abre um canal ou uma conversa pra mandar o arquivo.', 'erro');
+    if (!b || b.tipo === 'status') return aviso('Abre a conversa privada com a pessoa pra mandar o arquivo.', 'erro');
+    if (b.tipo !== 'pv') return info(b, AVISO_SEM_CANAL, 'erro');
     const inp = el('input', { type: 'file', multiple: true, hidden: true });
     inp.addEventListener('change', async () => { const fs = [...inp.files]; inp.remove(); for (const f of fs) await enviarArquivo(b, f); });
     document.body.append(inp);
@@ -3800,7 +3789,7 @@
     query: (a) => { if (!a[0]) return info(alvoAtual(), 'Uso: /query apelido'); const r = redeAtual(); abrirPv(r, a[0]); if (a[1]) r.irc.mensagem(a[0], a.slice(1).join(' ')); },
     notice: (a) => { if (a.length < 2) return info(alvoAtual(), 'Uso: /notice alvo texto'); redeAtual().irc.mensagem(a[0], a.slice(1).join(' '), 'notice'); },
     me: (_a, resto) => { const b = conversaAtual(); if (b && resto) b.rede.irc.acao(b.nome, ctxDigitado ? comMinhaCor(resto) : resto); },
-    cores: () => { const b = alvoAtual(); const j = b && janelas.get(b.chave); if (j) abrirPaleta(j.entrada, j.botaoFormato); },
+    cores: () => { const b = alvoAtual(); const j = b && janelas.get(b.chave); if (j) { j.entrada.focus(); abrirPaleta(j.entrada, j.entrada, { depoisDoK: true }); } },
     assunto: () => { const b = conversaAtual(); if (b) dialogoTopico(b); },
     // /say: fala o texto como está, mesmo começando com / (é o que os aliases usam).
     say: (_a, resto) => {

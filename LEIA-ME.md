@@ -146,14 +146,14 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
 - O balão do Windows some se o "Não perturbe" estiver ligado. A bolinha no bonequinho aparece do mesmo jeito.
 
 ### Mandar arquivo direto pra uma pessoa (P2P)
-- Numa conversa privada, `/enviar` (ou arrastar o arquivo, ou Arquivo → Enviar arquivo...) manda **direto pro computador da pessoa**. Também: `/direto apelido` (ou `/dcc apelido`) de qualquer lugar.
+- Numa conversa privada, `/enviar` (ou arrastar o arquivo, ou Arquivo → Mandar arquivo direto (P2P)...) manda **direto pro computador da pessoa**. Também: `/direto apelido` (ou `/dcc apelido`) de qualquer lugar.
 - Sem limite de tamanho, não passa pelo servidor (o servidor só leva o "quer receber?" e a combinação da conexão), criptografado.
 - A pessoa vê "fulano quer te mandar "x" (12 MB) direto... [Aceitar] [Recusar]". Programa (.exe, .bat, .msi...) vem com aviso.
 - O IP de quem recebe só vai pra quem mandou, e só depois de aceitar. O de quem manda também.
 - Chega em Downloads\SatirIRC, com "Mostrar na pasta" no fim.
 - Funciona em qualquer rede, desde que os dois usem SatirIRC.
 - Se a conexão direta não passar, abre uma janela explicando o que costuma resolver: um dos dois trocar de rede (4G do celular, outro Wi-Fi), liberar o SatirIRC no Firewall do Windows, desligar VPN/antivírus com proteção de rede. Arquivo acima de 25 MB ganha a dica do Google Drive/WeTransfer. Tem **Tentar de novo** (quem manda) e, quando dá, **Mandar pelo servidor**.
-- Plano B: se a conexão direta não abrir (roteador ou 4G muito fechado) ou a pessoa não responder, aparece o botão **Mandar pelo servidor**: sobe pro satirismo.org/arq e manda o link (logado no Satirismo, até 25 MB). Só com o clique, porque lá o arquivo fica 30 dias e qualquer um com o link baixa.
+- Sem plano B pelo servidor (desde a 0.1h): se a conexão direta não abrir, a janela explica o que costuma resolver (trocar de rede, Firewall) e sugere mandar um link de fora.
 - Proteções:
   - No máximo 2 ofertas da mesma pessoa esperando resposta (5 por minuto) e 10 no total. O resto é ignorado em silêncio.
   - O nome do arquivo perde caracteres de controle e os que invertem o texto (o golpe do "foto[inverte]gpj.exe", que aparece como "fotoexe.jpg").
@@ -165,10 +165,10 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
   - Ainda vale o de sempre: o IP público de quem aceitou vai pra outra ponta. Só aceite de quem você conhece.
 - Por trás: WebRTC (o mesmo das chamadas de vídeo), STUN do Google e da Cloudflare, combinação por CTCP `SATIRP2P` em privado (`ui/p2p.js`).
 
-### Mandar arquivo num canal (só no Satirismo, logado)
-- `/enviar` (ou Arquivo → Enviar arquivo..., ou arrastar o arquivo pra janela do canal). Até 25 MB.
-- O arquivo sobe pra `satirismo.org/arq/...` e o link vai pra conversa: `📎 nome (tamanho): link`. Some em 30 dias.
-- Por trás: o app pede um EXTJWT pro servidor (prova que você está logado na conta), e o upload sai do processo principal com esse token.
+### Arquivo no canal: aposentado na 0.1h
+- Coisa imprópria ficava no `satirismo.org/arq` até alguém perceber. Agora `/enviar` e arrastar arquivo pra janela do canal só explicam o `/direto`; na conversa privada, os dois mandam direto (P2P).
+- O `satirismo.org/arq` (`site/irc/arquivos.py`) só aceita **som** (mp3, ogg, opus, wav, m4a, flac; confere os primeiros bytes) até 5 MB, e só serve som: arquivo velho de outro tipo responde 410 e some na faxina. Vale até pra quem ainda usa versão velha.
+- Por trás do som: o app pede um EXTJWT pro servidor (prova que você está logado na conta), e o upload sai do processo principal com esse token.
 - `/som` com um som seu (de Meus sons), logado no Satirismo: o arquivo sobe uma vez (vale 25 dias) e o link vai escondido na mensagem. Quem não tem o som vê a oferta "um som que você ainda não tem... [▶ Ouvir] [⬇ Baixar pros meus sons]".
 - `/semsom` e `/comsom` (precisa ser @): modo +C, o servidor barra os /som do canal. Também no menu Canais.
 - Clicar num link de som (`.mp3`, `.ogg`...) desses abre um menu: ouvir aqui, guardar em Meus sons (aí dá pra usar no `/som` e todo mundo que guardou ouve junto) ou abrir no navegador.
@@ -176,7 +176,7 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
 ### Cor e formatação (igual o mIRC, só que dá pra ver)
 - **Na linha do chat:** `\c4` vermelho, `\c4,1` vermelho no fundo preto, `\c` tira a cor, `\b` negrito, `\i` itálico, `\u` sublinhado, `\s` tachado, `\r` inverte, `\o` volta ao normal, `\\` uma barra de verdade. Só letra minúscula vira código (`C:\Windows` fica como está). Uma prévia aparece em cima da caixa enquanto tem código.
 - **Atalhos do mIRC:** Ctrl+K (cor, abre a paleta), Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+R, Ctrl+O. Com texto selecionado, embrulham só a seleção.
-- **Paleta (botão A do lado da caixa, ou Ctrl+K, ou `/cores`):** clique = cor da letra, botão direito = fundo, "mais cores" mostra as 16 a 98 do mIRC 7.
+- **Paleta (Ctrl+K ou `/cores`):** clique = cor da letra, botão direito = fundo, "mais cores" mostra as 16 a 98 do mIRC 7. Fica aberta pra escolher letra, fundo e negrito em seguida (o clique troca a cor do `\c` que está logo antes do cursor); fecha com Esc, clique fora, Enter ou quando você volta a digitar.
 - **Minha cor** (Opções → Aparência → Minhas mensagens): cor de letra, fundo e negrito pra tudo o que você escreve na caixa e no /me (macro e alias saem como estão; cor escrita na mensagem ganha).
 - Desligando "Cor com barra" (Opções → Aparência → Mensagens), os atalhos põem o caractere invisível de verdade e a barra vira só barra.
 - Desenho: cores 0 a 15 por classe (o tema ajusta), 16 a 98 e hex (`\x04`) com a cor exata. Tudo em `ui/formato.js`.
@@ -187,7 +187,7 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
 - A Central do canal agora edita o assunto sem perder as cores (mostra como `\c4...`).
 
 ### Manual (F1)
-- **Ajuda → Manual do SatirIRC** (F1 ou o `?` da barra): uma wiki com índice, busca (sem acento) e links entre as seções, na voz do Satirzinho acadêmico. Cobre conversa, cores, opções, sons, ausente, zoeira, macros, aliases, arquivos (/enviar e /direto), NickServ, ChanServ, dono de canal (modos, ban, kick), HostServ, HistServ, Satirzinho, várias redes, atualizador, atalhos, todos os comandos, glossário e "quando dá pau".
+- **Ajuda → Manual do SatirIRC** (F1 ou o `?` da barra): uma wiki com índice, busca (sem acento), links entre as seções e links pra fora (`[texto](https://...)`), na voz do Satirzinho acadêmico. Tem também a página da instalação artística (o manifesto do site) e os Créditos (Zaro, satirismo.org, zaro.me, @zaro, GitHub, testadores). Cobre conversa, cores, opções, sons, ausente, zoeira, macros, aliases, arquivos (/enviar e /direto), NickServ, ChanServ, dono de canal (modos, ban, kick), HostServ, HistServ, Satirzinho, várias redes, atualizador, atalhos, todos os comandos, glossário e "quando dá pau".
 - O texto mora em `ui/manual.js` (marcação simples explicada no topo do arquivo). Comando novo = uma linha lá também.
 
 ### Bobeiras
