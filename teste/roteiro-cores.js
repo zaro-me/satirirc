@@ -222,7 +222,7 @@ rodar(async () => {
   verificar(/Zaro/.test(secao('prefacio').textContent), 'o prefácio fala do Zaro');
   verificar(/FOMO/.test(secao('conversando').textContent), 'O que rolou antes explica o FOMO');
   const arq = secao('arquivos').textContent;
-  verificar(/aposentado na 0\.1h/.test(arq) && !/25 MB/.test(arq), 'arquivos: canal aposentado, só P2P');
+  verificar(/aposentado na 0\.2/.test(arq) && !/25 MB/.test(arq), 'arquivos: canal aposentado, só P2P');
   const fora = (id) => [...secao(id).querySelectorAll('a.link-fora')].map((x) => x.dataset.url);
   verificar(fora('atualizacoes').includes('https://satirismo.org/apoie'), 'aviso do Windows termina com o link de contribuição');
   const cred = fora('creditos');

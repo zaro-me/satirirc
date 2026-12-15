@@ -55,7 +55,7 @@ rodar(async () => {
   S.voltar();
   await esperar(() => !r().irc.ausente && r().irc.nick === 'zaro', 6000, 'voltar');
 
-  // Arquivo no canal foi aposentado (0.1h): soltar um arquivo na janela do canal só explica o /direto.
+  // Arquivo no canal foi aposentado (0.2): soltar um arquivo na janela do canal só explica o /direto.
   // O satirismo.org/arq agora só guarda som (é o que leva o /som de som próprio pra quem não tem).
   {
     const chave = S.bufferFoco().chave;

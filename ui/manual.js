@@ -399,7 +399,7 @@ Nos anos 90, quem queria compartilhar arquivo no IRC montava uma **fserv** (file
 - Se a rede de alguém bloquear a conexão direta, o SatirIRC explica o que costuma resolver (trocar de rede, liberar o Firewall). Se não passar de jeito nenhum, um link do Drive ou do WeTransfer resolve com menos emoção.
 
 ### E mandar arquivo pro canal?
-Já teve. Foi **aposentado na 0.1h**, por decisão da diretoria. O arquivo ficava guardado no satirismo.org e o link ficava no ar até alguém perceber se era impróprio. Num lugar chamado Satirismo, "até alguém perceber" é tempo demais. Agora:
+Já teve. Foi **aposentado na 0.2**, por decisão da diretoria. O arquivo ficava guardado no satirismo.org e o link ficava no ar até alguém perceber se era impróprio. Num lugar chamado Satirismo, "até alguém perceber" é tempo demais. Agora:
 - arrastar um arquivo pra janela do canal só explica o «/direto»;
 - quem quiser mostrar alguma coisa pro canal inteiro cola um link de fora, e a responsabilidade vai junto;
 - o servidor só guarda **som curto** (até 5 MB): é o que faz o «/som» de um som seu chegar em quem não tem. Foto, vídeo, PDF ou executável disfarçado de .mp3 são recusados na porta.
@@ -834,7 +834,7 @@ Comando que não está aqui vai direto pro servidor («/motd», «/lusers», «/
 | Não vejo cor nenhuma | Opções → Aparência → Mensagens → "Mostrar as cores", ou o tema é o Monocromático |
 | «C:\bruno» saiu em negrito | use «\\»: «C:\\bruno». Ou desligue os códigos com barra em Opções → Aparência |
 | Minha tecla de macro não funciona | ela pode estar recusada (já é do programa) ou ter um alias com o mesmo nome de tecla |
-| Arquivo no canal não vai | foi aposentado na 0.1h. Use «/direto apelido», ou cole um link de fora |
+| Arquivo no canal não vai | foi aposentado na 0.2. Use «/direto apelido», ou cole um link de fora |
 | A conexão direta não passa | um dos dois troca de rede (4G do celular resolve quase sempre), ou libera o SatirIRC no Firewall |
 | Windows diz que é perigoso | é o SmartScreen. "Mais informações" → "Executar assim mesmo". Ou [contribua](https://satirismo.org/apoie) pra assinatura digital |
 | Mac diz que está danificado | não está. Siga o LEIA-ME do zip (a linha do Terminal) |
@@ -914,7 +914,7 @@ Ninguém faz um canal desses sozinho, nem a três. A velha-guarda:
 - **Hell**, **Igor**, e muitos outros: quem atuou, filmou, segurou luz, emprestou a casa, apareceu no fundo do quadro ou só riu alto na hora certa.
 
 ### Sassões
-E o **Sassões** (Matheus Machado), o cameraman OG do Satirismo. Se algum vídeo do canal parece filmado por alguém que estava rindo junto, era ele. Dirigiu, editou, fez o Rodriguinho, o cabeludo torturado, o mímico e o malabarista de bolas de cristal, e quase nunca aparece nos créditos que os outros escrevem. Neste aqui aparece. Descanse em paz, Sassões. ❤️
+E o **Sassões** (Matheus Machado), o cameraman OG do Satirismo. Se algum vídeo do canal parece filmado por alguém que estava rindo junto, era ele. Dirigiu, editou, foi o Rodriguinho e mais um monte de figurantes e personagens que só existiram nas nossas mentes, e quase nunca aparece nos créditos que os outros escrevem. Neste aqui aparece. Descanse em paz, Sassões. ❤️
 
 ### E agora?
 O canal continua lá: [youtube.com/satirismo](https://youtube.com/satirismo). A instalação é a continuação dele por outros meios: [satirismo.org](https://satirismo.org). E o resto está nos [[creditos|Créditos]].

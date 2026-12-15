@@ -3650,7 +3650,7 @@
 
   // ---------------------------------------------------------------- transferência direta (ui/p2p.js)
   // Em conversa privada o arquivo vai direto (WebRTC), sem limite de tamanho e sem passar pelo
-  // servidor. Não tem plano B pelo servidor: desde a 0.1h o satirismo.org/arq só guarda os sons do /som
+  // servidor. Não tem plano B pelo servidor: desde a 0.2 o satirismo.org/arq só guarda os sons do /som
   // (arquivo qualquer no servidor ficava no ar até alguém perceber se era impróprio).
   const transferencias = new Map();   // id -> item da linha
   const P2P = (window.SatirP2P && P && P.direto) ? window.SatirP2P.criar({

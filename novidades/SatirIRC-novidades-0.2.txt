@@ -4,5 +4,6 @@
 - Botão direito no título do canal → Mudar o assunto, com cor e prévia. Dois cliques no assunto também abre.
 - Manual completo (F1): uma wiki com busca, escrita pelo Satirzinho acadêmico. NickServ, ChanServ, HostServ, dono de canal, modos, arquivos, aliases, cores, a instalação artística, créditos e tudo mais.
 - Mandar arquivo pro canal foi aposentado: coisa imprópria ficava no ar até alguém perceber. Arquivo agora só vai direto pra pessoa (/direto apelido, sem passar pelo servidor). O /som de som próprio continua funcionando.
+- FServ de verdade, igual nos tempos do mIRC: você pode compartilhar UMA pasta, só de leitura, direto do seu computador (Opções → FServ, desligada de fábrica). Quem tem conta visita com /fserv apelido (ou clique direito no apelido → 📂 FServ), pede o arquivo e ele vai pelo P2P, sem passar pelo servidor. O que está numa FServ é responsabilidade de quem compartilha.
 - Conserto: cores 16 a 98 apareciam erradas, e a Central do canal apagava as cores do assunto ao editar.
-- Obrigado gbmetzner, hebe, berim e jaguatiricasilva pelos testes, pelos bugs achados e pela paciência com versão quebrada. Esta versão é de vocês também.
+- Obrigado gbmetzner, hebe, berim, jaguatiricasilva e MaddoGaranto (que com certeza não é o Pazé) pelos testes, pelos bugs achados e pela paciência com versão quebrada. Esta versão é de vocês também.

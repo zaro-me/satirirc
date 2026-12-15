@@ -1,8 +1,8 @@
 {
   "name": "satirirc",
   "productName": "SatirIRC",
-  "version": "0.1.8-beta",
-  "versaoExibida": "0.1h",
+  "version": "0.2.0",
+  "versaoExibida": "0.2",
   "description": "Cliente de IRC do Satirismo: abre, conecta e pronto. Igual os scripts de mIRC de 1997, só que sem vírus.",
   "main": "main.js",
   "author": "Satirismo",
@@ -62,10 +62,10 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "shortcutName": "SatirIRC",
-      "artifactName": "SatirIRC-Instalar-0.1h.${ext}"
+      "artifactName": "SatirIRC-Instalar-0.2.${ext}"
     },
     "portable": {
-      "artifactName": "SatirIRC-Portatil-0.1h.${ext}"
+      "artifactName": "SatirIRC-Portatil-0.2.${ext}"
     },
     "compression": "maximum",
     "electronLanguages": [

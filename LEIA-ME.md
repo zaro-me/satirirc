@@ -153,7 +153,7 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
 - Chega em Downloads\SatirIRC, com "Mostrar na pasta" no fim.
 - Funciona em qualquer rede, desde que os dois usem SatirIRC.
 - Se a conexão direta não passar, abre uma janela explicando o que costuma resolver: um dos dois trocar de rede (4G do celular, outro Wi-Fi), liberar o SatirIRC no Firewall do Windows, desligar VPN/antivírus com proteção de rede. Arquivo acima de 25 MB ganha a dica do Google Drive/WeTransfer. Tem **Tentar de novo** (quem manda) e, quando dá, **Mandar pelo servidor**.
-- Sem plano B pelo servidor (desde a 0.1h): se a conexão direta não abrir, a janela explica o que costuma resolver (trocar de rede, Firewall) e sugere mandar um link de fora.
+- Sem plano B pelo servidor (desde a 0.2): se a conexão direta não abrir, a janela explica o que costuma resolver (trocar de rede, Firewall) e sugere mandar um link de fora.
 - Proteções:
   - No máximo 2 ofertas da mesma pessoa esperando resposta (5 por minuto) e 10 no total. O resto é ignorado em silêncio.
   - O nome do arquivo perde caracteres de controle e os que invertem o texto (o golpe do "foto[inverte]gpj.exe", que aparece como "fotoexe.jpg").
@@ -181,7 +181,7 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
 - Limites: até 300 itens por pasta, em páginas de 100; 10 LISTA/PEGA por minuto por pessoa e 20 somando todo mundo (passou, fica sem resposta, nem o NEGADO); enquanto manda uma lista pra alguém, os outros levam "ocupada" (a janela tenta de novo sozinha); 3 pedidos esperando por pessoa e 10 no total; 3 envios ao mesmo tempo, 1 por pessoa; pedido sem resposta expira em 10 minutos.
 - Por trás: CTCP `SATIRFSERV` em privado (`ui/fserv.js`): `LISTA`, `ITENS`, `PEGA`, `NEGADO`.
 
-### Arquivo no canal: aposentado na 0.1h
+### Arquivo no canal: aposentado na 0.2
 - Coisa imprópria ficava no `satirismo.org/arq` até alguém perceber. Agora `/enviar` e arrastar arquivo pra janela do canal só explicam o `/direto`; na conversa privada, os dois mandam direto (P2P).
 - O `satirismo.org/arq` (`site/irc/arquivos.py`) só aceita **som** (mp3, ogg, opus, wav, m4a, flac; confere os primeiros bytes) até 5 MB, e só serve som: arquivo velho de outro tipo responde 410 e some na faxina. Vale até pra quem ainda usa versão velha.
 - Por trás do som: o app pede um EXTJWT pro servidor (prova que você está logado na conta), e o upload sai do processo principal com esse token.
