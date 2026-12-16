@@ -100,7 +100,7 @@ rodar(async () => {
   await T.foto('en-10-manual');
   const man = document.querySelector('.manual-solto');
   verificar(man && /Preface to the English edition/.test(man.innerText) && /Visiting Scholar/.test(man.innerText), 'manual na edição inglesa');
-  verificar(window.SatirManualEN && window.SatirManualEN.some((s) => s.titulo === 'SatirIRC v0.3 Patch Notes'), 'Patch Notes 0.3 em inglês no manual');
+  verificar(window.SatirManualEN && window.SatirManualEN.some((s) => s.titulo === 'SatirIRC v0.2.1 Patch Notes'), 'Patch Notes 0.2.1 em inglês no manual');
   if (man) {
     T.log('manual título: ' + man.querySelector('.titulo-texto').textContent);
     man.querySelector('.bt-fechar, button[title="Close"]')?.click();

@@ -13,13 +13,13 @@
   const N = [];
   const versao = (numero, data, texto) => N.push({ numero, data, texto });
 
-  // ====================================================================== 0.3
+  // ====================================================================== 0.2.1
 
-  versao('0.3', '2026-12-16', String.raw`
+  versao('0.2.1', '2026-12-16', String.raw`
 > "Agora o bug é bilíngue."
 > (Satirzinho, dev, sobre a internacionalização)
 
-Saudações, usuário. O estagiário de novo. A 0.3 é **a internacional**: o SatirIRC aprendeu inglês, coisa que o dev não conseguiu em 14 anos de cursinho.
+Saudações, usuário. O estagiário de novo. A 0.2.1 é **a internacional**: o SatirIRC aprendeu inglês, coisa que o dev não conseguiu em 14 anos de cursinho.
 
 ### O que tem de novo
 - **SatirIRC em inglês.** Quem instala com o computador em inglês (ou qualquer língua que não seja português) já abre o programa em inglês, cai no **#satirismo-en** em vez do «#SATIRISMO.ORG» e recebe o NickServ e o ChanServ em inglês. Quem já usava continua em português, que ninguém aqui é traidor da pátria. Dá pra trocar em Opções → Conexão → **Idioma / Language** (o programa reabre sozinho).
@@ -31,6 +31,7 @@ Saudações, usuário. O estagiário de novo. A 0.3 é **a internacional**: o Sa
 
 ### Consertos
 - O Pazé agora é só **Pazé** em todo canto, a pedido dele. Igual o Zaro. Sobrenome é coisa de cartório.
+- Nos créditos do Satirismo (2011–2015), o **Rafael "Screw" Mordente** agora aparece também como **compositor da trilha sonora do canal**, junto com o Zaro. Passou batido na primeira edição, e a gente prefere corrigir antes de ele ver.
 
 ### Quem fez esta versão acontecer
 Os testadores de sempre: **gbmetzner**, **hebe**, **berim**, **jaguatiricasilva**, **Evandrinho_Sataneiro** e **MaddoGaranto** (que continua não sendo o Pazé). E os gringos que ainda nem chegaram: sejam bem-vindos, vocês vão sofrer.

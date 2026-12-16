@@ -885,7 +885,7 @@ They are in the **Characters** button (Alt+P). The names stay in Portuguese. So 
 ### Who made it
 - **Zaro**: creator and founder. Directed most of the videos, composed the soundtrack and, an important detail for posterity, **paid for everything**. Trained in Circus, with time in theater, competitive improv and clowning, with masters like Jango Edwards and Leo Bassi.
 - **João Carvalho**: co-founder. Academic of history and languages and career diplomat, today a well-known political educator online. Created and played Satyrzinho Satanboy, Louco do Saco and Mestre Sousa Mansur, improvised, stream of consciousness.
-- **Rafael "Screw" Mordente**: co-founder. Academic and scribe, with a degree from Portugal and a frightening talent for building narratives on the darkest subjects. Writer of Suicídio Social, Fael, and the host of Cine Vacilo.
+- **Rafael "Screw" Mordente**: co-founder. Academic and scribe, with a degree from Portugal and a frightening talent for building narratives on the darkest subjects. Writer of Suicídio Social, Fael, and the host of Cine Vacilo. And, an omission from the first edition of these credits, **also co-composed the channel's soundtrack** with Zaro.
 
 João and Rafael came from the "satanic funk" band U.D.R., the prehistory of the Bloco da Bad Vibe.
 

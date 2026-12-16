@@ -4,4 +4,5 @@
 - Central do canal agora se chama Configurações do canal, e ganhou a caixa do ChanServ: registrar o canal, pegar o @, informações, lista de acessos, @ e voz automáticos.
 - Comandos em inglês também (/roast, /rainbow, /dice, /coin, /char, /p2p, /nosound, /register...). Os em português continuam valendo.
 - O Pazé agora é só Pazé em todo canto, a pedido dele.
+- Créditos do Satirismo: o Rafael "Screw" Mordente também compôs a trilha sonora do canal, e agora está escrito.
 - Obrigado gbmetzner, hebe, berim, jaguatiricasilva, Evandrinho_Sataneiro e MaddoGaranto (que continua não sendo o Pazé).

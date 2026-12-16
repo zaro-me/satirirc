@@ -2,5 +2,6 @@
 - Characters for gringos: lines from the original videos come in Portuguese with a grey subtitle; lines written for the app were rewritten in English. Names are never translated: Paçé is Paçé.
 - An English manual (F1), explaining Satirismo to people who never heard of it: a cult Brazilian comedy troupe that never got to TV.
 - Channel settings now have a ChanServ box: register the channel, get your @, info, access list, auto-@ and auto-voice.
+- Satirismo credits: Rafael "Screw" Mordente also co-composed the channel's soundtrack, and now it says so.
 - English command names (/roast, /rainbow, /dice, /coin, /char, /p2p, /nosound, /register...). The Portuguese ones still work.
 - Thanks gbmetzner, hebe, berim, jaguatiricasilva, Evandrinho_Sataneiro and MaddoGaranto (who is still not Pazé).

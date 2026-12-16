@@ -1,4 +1,4 @@
-// SatirIRC: Patch Notes, English edition. Only versions from the English edition on (0.3+); the
+// SatirIRC: Patch Notes, English edition. Only versions from the English edition on (0.2.1+); the
 // older ones stay in Portuguese in notas.js, and the English manual shows them as they are.
 // A new version = a new item AT THE TOP, with the same number as in notas.js.
 'use strict';
@@ -7,13 +7,13 @@
   const N = [];
   const versao = (numero, data, texto) => N.push({ numero, data, texto });
 
-  // ====================================================================== 0.3
+  // ====================================================================== 0.2.1
 
-  versao('0.3', '2026-12-16', String.raw`
+  versao('0.2.1', '2026-12-16', String.raw`
 > "Now the bugs are bilingual."
 > (Satirzinho, dev, on internationalization)
 
-Greetingz, user. Satirzinho here, unpaid junior dev intern, writing to you in English for the first time, which is more than the dev managed in 14 years of language school. Version 0.3 is **the international one**.
+Greetingz, user. Satirzinho here, unpaid junior dev intern, writing to you in English for the first time, which is more than the dev managed in 14 years of language school. Version 0.2.1 is **the international one**.
 
 ### What's new
 - **SatirIRC speaks English.** If your computer is in English (or anything that isn't Portuguese), the app opens in English from the very first launch, takes you to **#satirismo-en** instead of the Portuguese main room, and tells the server you speak English, so NickServ and ChanServ answer in English too. Switch any time in Options → Connection → **Idioma / Language** (the app reopens by itself).
@@ -25,6 +25,7 @@ Greetingz, user. Satirzinho here, unpaid junior dev intern, writing to you in En
 
 ### Fixes
 - Pazé is now just **Pazé**, everywhere, at his request. Like Zaro. Surnames are for notaries.
+- In the Satirismo credits (2011–2015), **Rafael "Screw" Mordente** is now also listed as **co-composer of the channel's soundtrack**, with Zaro. It slipped through in the first edition, and we'd rather fix it before he notices.
 
 ### Who made this version happen
 The usual testers: **gbmetzner**, **hebe**, **berim**, **jaguatiricasilva**, **Evandrinho_Sataneiro** and **MaddoGaranto** (who is still not Pazé). And the gringos who haven't even arrived yet: welcome. You will suffer, but in good company.

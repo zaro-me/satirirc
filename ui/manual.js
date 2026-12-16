@@ -908,7 +908,7 @@ O satirismo.org não se responsabiliza por nada do que o Satirismo fez, disse, f
 ### Quem fez
 - **Zaro**: idealizador e fundador. Dirigiu a grande maioria dos vídeos, compôs a trilha sonora do canal e, detalhe importante pra posteridade, **bancou o orçamento**. Formado em Circo, com passagem pelo teatro, pelo improviso competitivo e pela palhaçaria, com mestres como Jango Edwards e Leo Bassi.
 - **João Carvalho**: cofundador. Acadêmico de história e línguas e diplomata concursado, hoje educador político conhecido na internet. Criou e interpretou o Satyrzinho Satanboy, o Louco do Saco e o Mestre Sousa Mansur, no improviso e no fluxo de consciência.
-- **Rafael "Screw" Mordente**: cofundador. Acadêmico e escriba, com diploma de Portugal e uma facilidade assustadora pra construir narrativa sobre os temas mais obscuros. Roteirista do Suicídio Social, o Fael, o Acreano Dingo-Dingo, o apresentador do Cine Vacilo.
+- **Rafael "Screw" Mordente**: cofundador. Acadêmico e escriba, com diploma de Portugal e uma facilidade assustadora pra construir narrativa sobre os temas mais obscuros. Roteirista do Suicídio Social, o Fael, o Acreano Dingo-Dingo, o apresentador do Cine Vacilo. E, passou batido na primeira edição destes créditos, **também compôs a trilha sonora do canal** junto com o Zaro.
 
 O João e o Rafael já vinham da banda de "funk satânico" U.D.R., a pré-história do Bloco da Bad Vibe.
 
