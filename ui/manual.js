@@ -906,12 +906,15 @@ O João e o Rafael já vinham da banda de "funk satânico" U.D.R., a pré-histó
 
 ### A velha-guarda
 Ninguém faz um canal desses sozinho, nem a três. A velha-guarda:
-- **Pazé**: fundador honorário em espírito. Se estivesse em BH em 2011, teria sido o primeiro chamado. Cresceu junto com o Zaro, era da turma do mIRC desde criança e é o Pazé da Turma do Tiaguinho, ou seja, ele mesmo.
-- **Magal**: o do Magalzão Show, do Magal Crendo e do Bissexos, o Confuso.
-- **Maurício**: câmera, editor e um dos que mais tempo ficaram. É o Peterson e praticamente todos os personagens gordos do canal.
+- **Pazé** (Gabriel Sousa Spada): fundador honorário em espírito. Se estivesse em BH em 2011, teria sido o primeiro chamado. Cresceu junto com o Zaro, era da turma do mIRC desde criança e é o Pazé da Turma do Tiaguinho, ou seja, ele mesmo.
+- **Magal** (Rodrigo Magal): o do Magalzão Show, do Magal Crendo e do Bissexos, o Confuso.
+- **Gordão Sedução** (Maurício Ozório): câmera, editor e um dos que mais tempo ficaram. É o Peterson e praticamente todos os personagens gordos do canal.
 - **Leo Gael**: direção e edição, do piloto do Suicídio Social ao Satirismo.doc.
-- **Koala Corp**: a dupla do interior de São Paulo que mandava piloto e virou canal dentro do canal. O Sócrates é deles.
-- **Hell**, **Igor**, e muitos outros: quem atuou, filmou, segurou luz, emprestou a casa, apareceu no fundo do quadro ou só riu alto na hora certa.
+
+### A nova guarda
+Quem chegou depois e ficou: **Igor**, **Hell**, **Koala** (a Koala Corp, a dupla do interior de São Paulo que mandava piloto e virou canal dentro do canal; o Sócrates é deles) e outros. Gente que atuou, filmou, segurou luz, emprestou a casa, apareceu no fundo do quadro ou só riu alto na hora certa.
+
+Se o seu nome não foi mencionado, é porque o arquivo foi fragmentado. Avisa o dono, que ele repara (e vai adorar ouvir de você de novo!).
 
 ### Sassões
 E o **Sassões** (Matheus Machado), o cameraman OG do Satirismo. Se algum vídeo do canal parece filmado por alguém que estava rindo junto, era ele. Dirigiu, editou, foi o Rodriguinho e mais um monte de figurantes e personagens que só existiram nas nossas mentes, e quase nunca aparece nos créditos que os outros escrevem. Neste aqui aparece. Descanse em paz, Sassões. ❤️
@@ -933,7 +936,7 @@ O SatirIRC foi criado, dirigido e teimosamente mantido pelo **Zaro**, fundador d
 - Portfólio do Zaro: [zaro.me](https://zaro.me)
 
 ### Quem testou, reclamou e salvou
-Os primeiros usuários, que mandaram feedback, acharam bug, pediram coisa e aguentaram versão quebrada com dignidade: **gbmetzner**, **hebe**, **berim**, **jaguatiricasilva**, e **MaddoGaranto** (o Pazé, só que disfarçado com outro nome pra ninguém saber que é ele... OPS!). E todo mundo que já apertou o botão 📣 Feedback: cada recado é lido, e muitos viraram versão nova.
+Os primeiros usuários, que mandaram feedback, acharam bug, pediram coisa e aguentaram versão quebrada com dignidade: **gbmetzner**, **hebe**, **berim**, **jaguatiricasilva**, **Evandrinho_Sataneiro**, e **MaddoGaranto** (o Pazé, só que disfarçado com outro nome pra ninguém saber que é ele... OPS!). E todo mundo que já apertou o botão 📣 Feedback: cada recado é lido, e muitos viraram versão nova.
 
 ### Como foi feito
 - Feito com **Electron** (o mesmo esqueleto de muito programa moderno, aqui fantasiado de 1995).
@@ -948,6 +951,27 @@ O código é **GPL-3.0**: pode estudar, mudar e redistribuir, desde que continue
 ### Contribua
 O SatirIRC é grátis, sem anúncio e sem vender dado de ninguém, e pretende continuar assim. Se quiser ajudar a pagar o servidor, a assinatura digital e o café: [satirismo.org/apoie](https://satirismo.org/apoie). O Satirzinho agradece em nome de todos os adolescentes que viram o canal do Satirismo morrer porque ninguém apoiou quando deveria. Ainda dá tempo de se redimir.
 `);
+
+  // ====================================================================== Patch Notes (vêm do notas.js)
+  // A versão mais nova vira "Patch Notes SatirIRC vX", logo depois de "O que é IRC"; as outras
+  // vão pro arquivo morto, uma embaixo da outra.
+  const NOTAS = global.SatirNotas || (typeof require === 'function' ? require('./notas.js') : []);
+  if (NOTAS.length) {
+    const quando = (d) => d.split('-').reverse().join('/');
+    const [ultima, ...velhas] = NOTAS;
+    const novas = [
+      { id: 'patch-notes', grupo: 'Introdução', titulo: `Patch Notes SatirIRC v${ultima.numero}`,
+        texto: `*Versão ${ultima.numero}, de ${quando(ultima.data)}.*\n` + ultima.texto
+          + (velhas.length ? `\n### As versões de antes\nEstão no [[patch-notes-antigos|arquivo morto das Patch Notes]], da ${velhas[0].numero} até a ${velhas[velhas.length - 1].numero}.\n` : '') },
+    ];
+    if (velhas.length) {
+      novas.push({ id: 'patch-notes-antigos', grupo: 'Introdução', titulo: 'Patch Notes antigas (o arquivo morto)',
+        texto: '\n> "Quem não conhece o próprio changelog está condenado a repetir o bug."\n> (Satirzinho, dev)\n\nTodas as versões do SatirIRC antes da atual, da mais nova pra mais velha. A atual está em [[patch-notes|Patch Notes]].\n'
+          + velhas.map((v) => `\n## SatirIRC ${v.numero} (${quando(v.data)})\n${v.texto.trim()}\n`).join('') });
+    }
+    const i = S.findIndex((s) => s.id === 'irc');
+    S.splice(i + 1, 0, ...novas);
+  }
 
   global.SatirManual = S;
 

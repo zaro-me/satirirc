@@ -1291,15 +1291,9 @@
       ]],
       ['Ajuda', [
         ['Manual do SatirIRC (a wiki)...', () => abrirManual(), { atalho: 'F1' }],
-        ['Comandos e atalhos (resumo)', () => popupAjuda()],
-        ['Manual: cores e formatação', () => abrirManual('cores')],
-        ['Manual: dono de canal', () => abrirManual('dono-de-canal')],
-        ['Manual: NickServ, ChanServ e cia.', () => abrirManual('servicos')],
-        ['Manual: a instalação e os créditos', () => abrirManual('instalacao')],
-        ['Mandar feedback (bug, ideia, xingamento)...', () => abrirFeedback()],
+        ['Comandos e atalhos (resumo)...', () => popupAjuda()],
         ['Procurar versão nova...', () => procurarAtualizacao()],
-        ['Aviso: só pra maiores de 18', () => mostrarAvisoDeIdade()],
-        ['Sobre o SatirIRC', () => popupSobre()],
+        ['Sobre o SatirIRC...', () => popupSobre()],
       ]],
     ];
   }
@@ -3445,9 +3439,14 @@
     return primeira;
   }
 
+  // O Manual é uma janela de verdade, não um pop-up: não trava o chat, minimiza (vira um
+  // botãozinho embaixo, pra testar o comando que acabou de ler), maximiza, arrasta e muda de
+  // tamanho. Só existe uma; F1 com ela aberta traz de volta e vai pra seção pedida.
+  let manualAberto = null;
   function abrirManual(inicial) {
     const SECOES = window.SatirManual || [];
     if (!SECOES.length) return popupAjuda();
+    if (manualAberto) { manualAberto.mostrar(inicial); return; }
     const indice = el('nav', { class: 'indice-manual' });
     const leitura = el('div', { class: 'leitura-manual', tabindex: '0' });
     const busca = el('input', { type: 'search', class: 'busca-manual', placeholder: 'Procurar no manual...', spellcheck: 'false' });
@@ -3488,32 +3487,111 @@
       if (achadas.length) ir(achadas[(achadas.findIndex((s) => s.id === atual) + 1) % achadas.length].id);
     });
     ir(atual);
-    return modal({
-      titulo: 'Manual do SatirIRC: a wiki do Satirzinho',
-      classe: 'manual',
-      corpo: el('div', { class: 'corpo-manual' }, el('div', { class: 'lado-manual' }, busca, contagem, indice), leitura),
-      botoes: [{ texto: 'Fechar', valor: 'ok', primario: true }],
-      cancelar: 'ok',
-      aoAbrir: () => setTimeout(() => { busca.focus(); const m = indice.querySelector('.item-manual.atual'); if (m) m.scrollIntoView({ block: 'center' }); }, 30),
+    fecharMenus();
+    const TITULO = 'Manual do SatirIRC: a wiki do Satirzinho';
+    const bt = (classe, titulo, texto, fn) => el('button', { type: 'button', class: `bt-titulo ${classe}`, title: titulo, text: texto,
+      onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); fn(); } });
+    const barra = el('div', { class: 'barra-titulo' }, el('span', { class: 'titulo-icone', text: '📖' }), el('span', { class: 'titulo-texto', text: TITULO }),
+      el('span', { class: 'botoes-titulo' },
+        bt('bt-min', 'Minimizar (o manual fica num botão lá embaixo)', '_', () => minimizarManual()),
+        bt('bt-max', 'Maximizar / restaurar', '□', () => maximizarManual()),
+        bt('bt-fechar', 'Fechar', '×', () => fecharManual())));
+    const janela = el('div', { class: 'modal manual manual-solto janela95', role: 'dialog', 'aria-label': TITULO },
+      barra, el('div', { class: 'corpo-modal' }, el('div', { class: 'corpo-manual' }, el('div', { class: 'lado-manual' }, busca, contagem, indice), leitura)));
+    const tituloSecao = () => (SECOES.find((s) => s.id === atual) || {}).titulo || '';
+    const botaoMin = el('button', { type: 'button', class: 'bt95 manual-minimizado', hidden: true, title: 'Voltar pro Manual',
+      onclick: () => restaurarManual() });
+    document.body.append(janela, botaoMin);
+    // Começa no meio da tela; daí em diante a pessoa arrasta pra onde quiser.
+    const L = Math.min(1000, innerWidth - 24), A = Math.min(700, innerHeight - 60);
+    Object.assign(janela.style, { left: `${Math.max(8, (innerWidth - L) / 2)}px`, top: `${Math.max(8, (innerHeight - A) / 2)}px`, width: `${L}px`, height: `${A}px` });
+    function minimizarManual() {
+      janela.hidden = true;
+      botaoMin.textContent = `📖 Manual: ${tituloSecao()}`;
+      botaoMin.hidden = false;
+      const j = janelas.get(focoChave);
+      if (j) j.entrada.focus();
+    }
+    function restaurarManual() {
+      botaoMin.hidden = true;
+      janela.hidden = false;
+      leitura.focus({ preventScroll: true });
+    }
+    function maximizarManual() { janela.classList.toggle('maximizado'); }
+    function fecharManual() {
+      janela.remove();
+      botaoMin.remove();
+      document.removeEventListener('keydown', tecla, true);
+      manualAberto = null;
+      const j = janelas.get(focoChave);
+      if (j) j.entrada.focus();
+    }
+    function tecla(e) {
+      if (e.key === 'Escape' && !janela.hidden && janela.contains(document.activeElement) && !modalAberto) { e.stopPropagation(); fecharManual(); }
+    }
+    document.addEventListener('keydown', tecla, true);
+    // Arrastar pela barra; dois cliques nela maximiza, igual janela do Windows.
+    barra.addEventListener('dblclick', maximizarManual);
+    barra.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || janela.classList.contains('maximizado')) return;
+      e.preventDefault();
+      const x0 = e.clientX - janela.offsetLeft, y0 = e.clientY - janela.offsetTop;
+      const mover = (ev) => {
+        janela.style.left = `${Math.min(innerWidth - 80, Math.max(-janela.offsetWidth + 80, ev.clientX - x0))}px`;
+        janela.style.top = `${Math.min(innerHeight - 30, Math.max(0, ev.clientY - y0))}px`;
+      };
+      const soltar = () => { removeEventListener('mousemove', mover); removeEventListener('mouseup', soltar); };
+      addEventListener('mousemove', mover);
+      addEventListener('mouseup', soltar);
     });
+    manualAberto = {
+      janela,
+      mostrar(id) { restaurarManual(); if (id && SECOES.some((s) => s.id === id)) ir(id); busca.focus(); },
+      minimizar: minimizarManual, maximizar: maximizarManual, fechar: fecharManual,
+    };
+    setTimeout(() => { busca.focus(); const m = indice.querySelector('.item-manual.atual'); if (m) m.scrollIntoView({ block: 'center' }); }, 30);
   }
 
   const linkFora = (url, texto) => el('a', { href: url, text: texto, onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (P) P.abrirLink(url); else window.open(url, '_blank', 'noopener'); } });
-  function popupSobre() {
-    modal({
-      titulo: 'Sobre o SatirIRC',
-      classe: 'aviso-idade',
-      corpo: el('div', { class: 'com-icone sobre' }, el('img', { src: 'logo.png', class: 'logo-sobre', alt: '' }), el('div', {},
+  // Sobre, com o Aviso de maiores de 18 numa aba: a pessoa já concordou no primeiro uso, então
+  // ele não precisa de lugar próprio no menu. popupSobre('aviso') abre direto na aba do aviso.
+  function popupSobre(aba = 'sobre') {
+    let fecharSobre = () => {};
+    const noManual = (id) => (e) => { e.preventDefault(); fecharSobre(); setTimeout(() => abrirManual(id), 0); };
+    const quando = cfg.maior18 ? new Date(cfg.maior18) : null;
+    const paginas = {
+      sobre: el('div', { class: 'com-icone sobre' }, el('img', { src: 'logo.png', class: 'logo-sobre', alt: '' }), el('div', {},
         el('p', {}, el('b', { text: `SatirIRC ${VERSAO_APP}` })),
         el('p', { text: 'O cliente de IRC oficial do Satirismo.org. Herdeiro espiritual de um tempo aonde RastaScript e NinjaScript eram moeda de troca e quando todo script vinha com vírus de brinde (este não vem).' }),
         el('p', { text: 'Resgatando conexões humanalógicas em tempos de psicose I.A.' }),
         el('p', { text: 'Castigat Ridendo Mores.' }),
-        ...responsabilidade(),
         el('p', { class: 'dica' }, 'satirismo.org + ', linkFora('https://x.com/zaro', '@zaro'), ' · ', linkFora('https://zaro.me', 'zaro.me'), ' · ',
           linkFora('https://github.com/zaro-me/satirirc', 'código no GitHub (GPL-3.0)'), ' · versão dev. 2026'),
-        el('p', { class: 'dica' }, el('a', { href: '#', text: 'Créditos completos e a instalação artística (no Manual)', onclick: (e) => { e.preventDefault(); abrirManual('creditos'); } })))),
+        el('p', { class: 'dica' },
+          el('a', { href: '#', text: `O que mudou na ${VERSAO_APP} (Patch Notes)`, onclick: noManual('patch-notes') }), ' · ',
+          el('a', { href: '#', text: 'Créditos e a instalação artística', onclick: noManual('creditos') })))),
+      aviso: el('div', { class: 'sobre-aviso' },
+        el('p', {}, el('b', { text: 'Aviso: só pra maiores de 18' })),
+        ...TEXTO_AVISO.map((p) => el('p', { text: p })), ...responsabilidade(),
+        el('p', { class: 'dica', text: quando && !isNaN(quando) ? `Você confirmou que tem 18 anos ou mais em ${quando.toLocaleDateString('pt-BR')}. A gente guardou o recibo.` : 'Você concordou com isto no primeiro uso.' })),
+    };
+    const guias = el('div', { class: 'guias' });
+    const folha = el('div', { class: 'janela-guia folha-sobre' });
+    const mostrar = (k) => {
+      for (const g of guias.children) g.classList.toggle('ativa', g.dataset.aba === k);
+      folha.replaceChildren(paginas[k]);
+      folha.scrollTop = 0;
+    };
+    guias.append(...[['sobre', 'Sobre'], ['aviso', 'Aviso (18+)']].map(([k, txt]) =>
+      el('button', { type: 'button', class: 'guia', dataset: { aba: k }, text: txt, onclick: () => mostrar(k) })));
+    mostrar(paginas[aba] ? aba : 'sobre');
+    return modal({
+      titulo: 'Sobre o SatirIRC',
+      classe: 'aviso-idade sobre-com-abas',
+      corpo: el('div', {}, guias, folha),
       botoes: [{ texto: 'OK', valor: 'ok', primario: true }],
       cancelar: 'ok',
+      aoAbrir: (_c, fechar) => { fecharSobre = () => fechar('ok'); },
     });
   }
 
@@ -4614,16 +4692,7 @@
     P.atualizacao.aoErro(({ erro }) => aviso('Não consegui perguntar pro satirismo.org: ' + erro, 'erro', 7000));
   }
 
-  function mostrarAvisoDeIdade() {
-    const quando = cfg.maior18 ? new Date(cfg.maior18) : null;
-    modal({
-      titulo: 'Aviso: só pra maiores de 18',
-      classe: 'boas-vindas aviso-idade',
-      corpo: corpoDoAviso(quando && !isNaN(quando) ? el('p', { class: 'dica', text: `Você confirmou que tem 18 anos ou mais em ${quando.toLocaleDateString('pt-BR')}.` }) : ''),
-      botoes: [{ texto: 'Concordar', valor: 'ok', primario: true }],
-      cancelar: 'ok',
-    });
-  }
+  function mostrarAvisoDeIdade() { return popupSobre('aviso'); }
 
   // ---------------------------------------------------------------- partida
 

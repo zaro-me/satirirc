@@ -59,14 +59,17 @@ rodar(async () => {
   await T.foto('p7-sobre');
   clicar('OK');
 
-  // O aviso de 18+ continua no menu Ajuda, sem caixa pra marcar.
+  // O aviso de 18+ saiu do menu Ajuda e virou a aba "Aviso (18+)" do Sobre, sem caixa pra marcar.
   await dormir(300);
   [...document.querySelectorAll('#menus .rotulo-menu')].find((b) => /Ajuda/.test(b.textContent)).click();
   await dormir(200);
-  [...document.querySelectorAll('.item-menu')].find((b) => /maiores de 18/.test(b.textContent)).click();
-  await esperarModal('maiores de 18');
-  verificar(modalAtual().innerText.includes('Você confirmou que tem 18 anos ou mais em'), 'aviso de 18+ no menu Ajuda, com a data da confirmação');
-  verificar(!modalAtual().querySelector('[name="maior18"]'), 'pelo menu não pede pra confirmar de novo');
-  await T.foto('p8-aviso-pela-ajuda');
-  clicar('Concordar');
+  verificar(![...document.querySelectorAll('.item-menu')].some((b) => /maiores de 18/.test(b.textContent)), 'o aviso de 18+ não ocupa mais lugar no menu Ajuda');
+  [...document.querySelectorAll('.item-menu')].find((b) => /Sobre o SatirIRC/.test(b.textContent)).click();
+  await esperarModal('Sobre o SatirIRC');
+  modalAtual().querySelector('.guia[data-aba="aviso"]').click();
+  await dormir(200);
+  verificar(modalAtual().innerText.includes('Você confirmou que tem 18 anos ou mais em'), 'aviso de 18+ na aba do Sobre, com a data da confirmação');
+  verificar(!modalAtual().querySelector('[name="maior18"]'), 'pelo Sobre não pede pra confirmar de novo');
+  await T.foto('p8-aviso-no-sobre');
+  clicar('OK');
 });

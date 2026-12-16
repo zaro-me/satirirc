@@ -1,9 +1,10 @@
-- Cor e negrito direto na linha do chat: \c4 vermelho, \c4,1 vermelho no fundo preto, \b negrito, \i itálico, \u sublinhado, \s tachado, \o normal. Aparece uma prévia em cima da caixa antes de mandar.
-- Ctrl+K abre a paleta de cores: clique = cor da letra, botão direito = fundo, e ela fica aberta pra escolher as duas. Tem as 99 cores do mIRC. Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+R e Ctrl+O também funcionam, e com texto selecionado embrulham só o pedaço.
-- Minha cor (Opções → Aparência → Minhas mensagens): tudo o que você escreve sai na cor, fundo e negrito que escolher.
-- Botão direito no título do canal → Mudar o assunto, com cor e prévia. Dois cliques no assunto também abre.
-- Manual completo (F1): uma wiki com busca, escrita pelo Satirzinho acadêmico. NickServ, ChanServ, HostServ, dono de canal, modos, arquivos, aliases, cores, a instalação artística, créditos e tudo mais.
-- Mandar arquivo pro canal foi aposentado: coisa imprópria ficava no ar até alguém perceber. Arquivo agora só vai direto pra pessoa (/direto apelido, sem passar pelo servidor). O /som de som próprio continua funcionando.
-- FServ de verdade, igual nos tempos do mIRC: você pode compartilhar UMA pasta, só de leitura, direto do seu computador (Opções → FServ, desligada de fábrica). Quem tem conta visita com /fserv apelido (ou clique direito no apelido → 📂 FServ), pede o arquivo e ele vai pelo P2P, sem passar pelo servidor. O que está numa FServ é responsabilidade de quem compartilha.
-- Conserto: cores 16 a 98 apareciam erradas, e a Central do canal apagava as cores do assunto ao editar.
-- Obrigado gbmetzner, hebe, berim, jaguatiricasilva e MaddoGaranto (que com certeza não é o Pazé) pelos testes, pelos bugs achados e pela paciência com versão quebrada. Esta versão é de vocês também.
+- Obrigado gbmetzner, hebe, berim, jaguatiricasilva e MaddoGaranto (que com certeza não é o Pazé) pelos testes e pela paciência com versão quebrada. Esta versão é de vocês também.
+- Cor e negrito direto na linha do chat: \c4 vermelho, \c4,1 vermelho no fundo preto, \b negrito, \i itálico, \o normal, com prévia antes de mandar. Ctrl+K abre a paleta (clique = letra, botão direito = fundo).
+- Minha cor (Opções → Aparência): tudo o que você escreve sai na cor que escolher.
+- Botão direito no título do canal → Mudar o assunto, com cor e prévia.
+- Manual completo (F1), uma wiki com busca. É uma janela de verdade: minimiza pra você testar o comando e volta.
+- Patch Notes no Manual (F1 → Patch Notes): o que mudou em cada versão e quem ajudou.
+- FServ de verdade, igual o mIRC: compartilhe UMA pasta, só de leitura (Opções → FServ, desligada de fábrica).
+- Mandar arquivo pro canal foi aposentado. Arquivo agora só vai direto pra pessoa (/direto apelido).
+- Menu Ajuda enxuto; o aviso de 18+ virou uma aba do Sobre.
+- Consertos: cores 16 a 98, as cores do assunto na Central do canal, e o atualizador que não conseguia baixar.

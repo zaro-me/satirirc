@@ -30,7 +30,7 @@ Na primeira vez que roda o instalador baixado, o Windows mostra a tela azul do S
 
 ### Aviso de 18+
 - Na primeira vez que abre, antes de conectar em qualquer coisa, aparece o aviso: o SatirIRC tem piada de cunho maduro e intelectual e é só pra maiores de 18.
-- Marcou a caixa "tenho 18 anos ou mais" e clicou Concordar: o aviso nunca mais aparece sozinho (fica em **Ajuda → Aviso: só pra maiores de 18**, com a data da confirmação). O texto do "não se responsabiliza" também aparece em **Ajuda → Sobre o SatirIRC**.
+- Marcou a caixa "tenho 18 anos ou mais" e clicou Concordar: o aviso nunca mais aparece sozinho (fica em **Ajuda → Sobre o SatirIRC**, na aba **Aviso (18+)**, com a data da confirmação).
 - Apertou NÃO: leva um "CRIANÇA. FEDELHO. MULEKE. PIVETE.", é mandado pro site da Playmobil brincar de dinossauro e Power Ranger, e o app fecha. Na próxima vez que abrir, pergunta de novo.
 
 ### Visual
@@ -46,7 +46,7 @@ Na primeira vez que roda o instalador baixado, o Windows mostra a tela azul do S
 
 ### Feedback (botão 📣 do lado do Escuro)
 - A pessoa escolhe Deu pau / Ideia / Outro, escreve, e vai junto o **print da janela** (tirado antes da janela de Feedback abrir, dá pra desmarcar) e até 3 arquivos (imagem ou .txt/.log, 5 MB cada).
-- Também em Ajuda → Mandar feedback.
+- (O menu Ajuda ficou só com Manual, Comandos, Procurar versão nova e Sobre: o feedback é o botão 📣 da barra.)
 - Vai pro `satirismo.org/feedback/` (serviço `site/feedback/feedback.py`, instalado pelo `site/update-feedback.sh`). Junto: apelido, versão do app e sistema. Logado no Satirismo, a conta vai **verificada** (o mesmo JWT do EXTJWT dos arquivos).
 - A página com tudo só abre com a chave de admin (na VM: `sudo satirismo-feedback chave`), porque o print pode mostrar conversa privada de alguém.
 
@@ -203,7 +203,7 @@ Ainda dá pra gerar no PC (`npm run dist` e `npm run dist:mac`, saem em `dist/`)
 - A Central do canal agora edita o assunto sem perder as cores (mostra como `\c4...`).
 
 ### Manual (F1)
-- **Ajuda → Manual do SatirIRC** (F1 ou o `?` da barra): uma wiki com índice, busca (sem acento), links entre as seções e links pra fora (`[texto](https://...)`), na voz do Satirzinho acadêmico. Tem também a página da instalação artística (o manifesto do site) e os Créditos (Zaro, satirismo.org, zaro.me, @zaro, GitHub, testadores). Cobre conversa, cores, opções, sons, ausente, zoeira, macros, aliases, arquivos (/enviar, /direto e a FServ com a MOTD), NickServ, ChanServ, dono de canal (modos, ban, kick), HostServ, HistServ, Satirzinho, várias redes, atualizador, atalhos, todos os comandos, glossário e "quando dá pau".
+- **Ajuda → Manual do SatirIRC** (F1 ou o `?` da barra): uma wiki com índice, busca (sem acento), links entre as seções e links pra fora (`[texto](https://...)`), na voz do Satirzinho acadêmico. É uma janela de verdade (não trava o chat): minimiza pra um botão na barra de status, maximiza, arrasta e muda de tamanho; no tema Escuro suave ele fica no branco original. Logo depois de "O que é IRC" vêm as **Patch Notes SatirIRC vX** (a versão atual, na voz do Satirzinho dev, com os créditos de quem ajudou) e o arquivo morto das antigas, que saem do `ui/notas.js` (versão nova entra no topo). Tem também a página da instalação artística (o manifesto do site) e os Créditos (Zaro, satirismo.org, zaro.me, @zaro, GitHub, testadores). Cobre conversa, cores, opções, sons, ausente, zoeira, macros, aliases, arquivos (/enviar, /direto e a FServ com a MOTD), NickServ, ChanServ, dono de canal (modos, ban, kick), HostServ, HistServ, Satirzinho, várias redes, atualizador, atalhos, todos os comandos, glossário e "quando dá pau".
 - O texto mora em `ui/manual.js` (marcação simples explicada no topo do arquivo). Comando novo = uma linha lá também.
 
 ### Bobeiras
@@ -292,7 +292,7 @@ SATIRIRC_ARQUIVOS=http://127.0.0.1:18099 SATIRIRC_HOST=127.0.0.1 SATIRIRC_PORTA=
 - `../site/irc/testar-satirzinho.py` testa a moderação do Satirzinho de verdade sem servidor (`python testar-satirzinho.py`).
 - Os roteiros confirmam o aviso de 18+ sozinhos (`ajudantes.js`); quem quer testar o aviso põe `window.__testeIdade = true` no começo.
 - `roteiro-idade.js`: pasta de dados vazia. Entrar sem marcar a caixa não deixa; o NÃO mostra o xingamento e não marca nada.
-- `roteiro-primeira.js`: pasta de dados vazia. Confirma os 18 na mão, confere o aviso no menu Ajuda. Fotografa as janelas da primeira vez e confere que os menus ficam por cima das janelas e que as minimizadas não cobrem a caixa de texto.
+- `roteiro-primeira.js`: pasta de dados vazia. Confirma os 18 na mão, confere o aviso na aba Aviso (18+) do Sobre (e que ele saiu do menu Ajuda). Fotografa as janelas da primeira vez e confere que os menus ficam por cima das janelas e que as minimizadas não cobrem a caixa de texto.
 - `roteiro-p2p-manda.js` + `roteiro-p2p-recebe.js`: rodam juntos (dois apps, pastas de dados diferentes, `SATIRIRC_RECEBIDOS=pasta` no que recebe). 3 MB direto com sha256 conferido, aviso e recusa de .exe, IP de casa fora da combinação, enxurrada de ofertas, nome invertido, bomba de compressão, intruso, CON.txt, `..\`, arquivo maior que o disco.
 - `roteiro-fserv-dono.js` + `roteiro-fserv-visita.js`: rodam juntos (dois apps, pastas de dados diferentes, `SATIRIRC_RECEBIDOS=pasta` na Visita). Antes: `node teste/montar-fserv.js <base>`, que cria `<base>/compartilhada` (com oculto, pasta de sistema, junction pra `<base>/fora`, `.escondido`, vazio, .exe e um arquivo grande) e imprime o caminho; esse caminho vai em `SATIRIRC_TESTE_FSERV_PASTA` **nos dois** apps. Desligada de fábrica, aviso com MOTD e "entendi" obrigatório, a parede do disco (`..`, junction, oculto, sistema, CON, `:`, 8 níveis...), sem conta barrado e com conta (registrando no meio) liberado, MOTD na janela de quem visita, subpasta, pedido aprovado chegando sozinho com sha256, programa com aviso dos dois lados e recusado, nada com o caminho da pasta saindo pro IRC, oferta não pedida perguntando, só quem está no canal, pedidos por pessoa, enxurrada (por pessoa e no total), "ocupada" e desligar recusando os pendentes. Reinicie o servidor falso entre rodadas (ele lembra a conta da Visita).
 - `roteiro-novato.js`: ausente com troca de apelido, registro, reconexão logada e ausente logado.

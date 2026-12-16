@@ -172,8 +172,10 @@ rodar(async () => {
 
   // O Manual: F1, índice, links internos, busca, tabela de cores, notas.
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', bubbles: true }));
-  await esperarModal('Manual do SatirIRC: a wiki do Satirzinho');
-  const man = modalAtual();
+  await esperar(() => document.querySelector('.manual-solto'), 5000, 'manual');
+  await dormir(250);
+  const man = document.querySelector('.manual-solto');
+  verificar(!man.closest('#fundo-modal') && document.querySelector('#fundo-modal').hidden, 'o manual é janela solta: não trava o chat');
   const nSecoes = man.querySelectorAll('.item-manual').length;
   verificar(nSecoes === window.SatirManual.length && nSecoes >= 20, `F1 abre o manual com ${nSecoes} seções no índice`);
   verificar(man.querySelector('.secao-manual h2').textContent === 'Prefácio' && man.querySelector('.epigrafe') && man.querySelector('.notas-manual li'), 'prefácio com epígrafe e notas de rodapé');
@@ -231,11 +233,59 @@ rodar(async () => {
   verificar(fora('instalacao').includes('https://satirismo.org') && /instalação digital artística/.test(secao('instalacao').textContent), 'página da instalação manda pro satirismo.org');
   verificar(fora('prefacio').includes('https://x.com/zaro') && [...secao('prefacio').querySelectorAll('.link-manual')].some((x) => x.dataset.secao === 'satirismo'), 'prefácio: Zaro linka o @zaro e o Satirismo linka a página do canal');
   const sat = secao('satirismo').textContent;
-  verificar(['Zaro', 'João Carvalho', 'Mordente', 'Pazé', 'Magal', 'Maurício', 'Leo Gael', 'Koala Corp', 'Hell', 'Igor', 'Sassões'].every((n) => sat.includes(n)) && /bom leite/.test(sat), 'página do Satirismo com fundadores, velha-guarda, Sassões e o leite');
+  verificar(['Zaro', 'João Carvalho', 'Mordente', 'Gabriel Sousa Spada', 'Rodrigo Magal', 'Gordão Sedução', 'Leo Gael', 'Koala', 'Hell', 'Igor', 'Sassões'].every((n) => sat.includes(n)) && /bom leite/.test(sat) && /nova guarda/.test(sat) && /fragmentado/.test(sat), 'página do Satirismo com fundadores, velha-guarda, Sassões e o leite');
   verificar(fora('satirismo').includes('https://youtube.com/satirismo') && fora('creditos')[1] === 'https://youtube.com/satirismo', 'canal no YouTube linkado (2º nos créditos)');
-  verificar(/MaddoGaranto/.test(secao('creditos').textContent), 'créditos com o MaddoGaranto (OPS)');
+  verificar(/MaddoGaranto/.test(secao('creditos').textContent) && /Evandrinho_Sataneiro/.test(secao('creditos').textContent), 'créditos com o MaddoGaranto (OPS) e o Evandrinho_Sataneiro');
   await T.foto('9e-manual-instalacao');
-  clicar('Fechar');
+
+  // Patch Notes: logo depois de "O que é IRC", com a versão no título e os créditos dos testadores.
+  const ids = window.SatirManual.map((s) => s.id);
+  verificar(ids.indexOf('patch-notes') === ids.indexOf('irc') + 1 && ids.includes('patch-notes-antigos'), 'Patch Notes depois de "O que é IRC", e o arquivo morto existe');
+  const pn = secao('patch-notes');
+  verificar(pn.querySelector('h2').textContent === `Patch Notes SatirIRC v${window.SatirNotas[0].numero}` && /MaddoGaranto/.test(pn.textContent) && /gbmetzner/.test(pn.textContent), 'Patch Notes da versão atual, com os testadores');
+  verificar(/SatirIRC 0\.1c/.test(secao('patch-notes-antigos').textContent), 'arquivo morto vai até a 0.1c');
+  await T.foto('9f-patch-notes');
+
+  // Janela de verdade: minimiza (vira botão embaixo), o chat funciona, volta, maximiza, fecha.
+  man.querySelector('.bt-min').click();
+  const botaoMin = document.querySelector('.manual-minimizado');
+  verificar(man.hidden && botaoMin && !botaoMin.hidden && /Manual/.test(botaoMin.textContent), 'minimizar esconde o manual e deixa um botão');
+  escrever('teste com o manual minimizado');
+  verificar(ent.value === 'teste com o manual minimizado', 'dá pra digitar no chat com o manual minimizado');
+  limpar();
+  await T.foto('9g-manual-minimizado');
+  botaoMin.click();
+  verificar(!man.hidden && botaoMin.hidden, 'o botão traz o manual de volta, na mesma seção');
+  man.querySelector('.bt-max').click();
+  verificar(man.classList.contains('maximizado') && man.offsetWidth >= innerWidth - 2, 'maximizar ocupa a tela toda');
+  man.querySelector('.bt-max').click();
+  verificar(!man.classList.contains('maximizado'), 'maximizar de novo restaura');
+  S.abrirManual('cores');
+  verificar(document.querySelectorAll('.manual-solto').length === 1 && man.querySelector('.secao-manual h2').textContent.includes('Cores'), 'F1 com o manual aberto reaproveita a janela e vai pra seção');
+  man.querySelector('.bt-fechar').click();
+  await dormir(150);
+  verificar(!document.querySelector('.manual-solto') && !document.querySelector('.manual-minimizado'), 'fechar some com o manual e o botão');
+
+  // Menu Ajuda enxuto e o Aviso numa aba do Sobre.
+  const menuAjuda = [...document.querySelectorAll('#menus .rotulo-menu')].find((x) => x.textContent.trim() === 'Ajuda');
+  verificar(!!menuAjuda, 'achei o menu Ajuda');
+  if (menuAjuda) {
+    menuAjuda.click();
+    await dormir(150);
+    const itens = [...document.querySelectorAll('.item-menu')].map((x) => x.textContent);
+    verificar(itens.length >= 4 && ['Manual', 'Comandos', 'Procurar versão nova', 'Sobre'].every((n) => itens.some((x) => x.includes(n))) && !itens.some((x) => /Aviso|feedback/i.test(x)), 'menu Ajuda só com Manual, Comandos, Procurar versão nova e Sobre');
+    await T.foto('9h-menu-ajuda');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.body.click();
+    await dormir(100);
+  }
+  S.mostrarAvisoDeIdade();
+  await esperarModal('Sobre o SatirIRC');
+  verificar(modalAtual().querySelector('.guia.ativa').dataset.aba === 'aviso' && /maiores de 18/.test(modalAtual().textContent) && /recibo|primeiro uso/.test(modalAtual().textContent), 'o Aviso (18+) virou aba do Sobre');
+  await T.foto('9i-sobre-aviso');
+  modalAtual().querySelector('.guia[data-aba="sobre"]').click();
+  verificar(/Patch Notes/.test(modalAtual().textContent), 'Sobre linka as Patch Notes');
+  clicar('OK');
   await dormir(200);
 
   // Opção desligada: códigos invisíveis, igual o mIRC.
@@ -253,9 +303,10 @@ rodar(async () => {
   // DOS
   await S.alternarModo();
   S.abrirManual('dono-de-canal');
-  await esperarModal('Manual do SatirIRC: a wiki do Satirzinho');
+  await esperar(() => document.querySelector('.manual-solto'), 5000, 'manual no DOS');
+  await dormir(250);
   await T.foto('9d-manual-dos');
-  clicar('Fechar');
+  document.querySelector('.manual-solto .bt-fechar').click();
   await dormir(200);
   escrever('\\c8,2amarelo no azul \\bno DOS ');
   tecla(ent, { key: 'k', code: 'KeyK', ctrlKey: true });

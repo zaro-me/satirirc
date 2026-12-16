@@ -34,3 +34,6 @@ fs.mkdirSync(path.dirname(notas), { recursive: true });
 if (!fs.existsSync(notas)) fs.writeFileSync(notas, '- \n');
 console.log(`versão ${velha} -> ${nova} (package ${semver})`);
 console.log(`escreva o que mudou em ${path.relative(process.cwd(), notas)} (uma linha por novidade)`);
+// As Patch Notes do Manual (F1) vêm do ui/notas.js: a versão nova entra NO TOPO, com os créditos de quem ajudou.
+const N = require('../ui/notas.js');
+if (!N.length || N[0].numero !== nova) console.log(`e escreva as Patch Notes da ${nova} no topo do ui/notas.js (voz do Satirzinho dev, com os créditos de quem testou)`);
