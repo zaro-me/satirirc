@@ -24,8 +24,7 @@ Greetingz, user. Satirzinho here, unpaid junior dev intern, writing to you in En
 - The new-version notice arrives in your language.
 
 ### Fixes
-- Pazé is now just **Pazé**, everywhere, at his request. Like Zaro. Surnames are for notaries.
-- In the Satirismo credits (2011–2015), **Rafael "Screw" Mordente** is now also listed as **co-composer of the channel's soundtrack**, with Zaro. It slipped through in the first edition, and we'd rather fix it before he notices.
+- Tweaks to the non-technical texts of the wiki. The intern was not consulted.
 
 ### Who made this version happen
 The usual testers: **gbmetzner**, **hebe**, **berim**, **jaguatiricasilva**, **Evandrinho_Sataneiro** and **MaddoGaranto** (who is still not Pazé). And the gringos who haven't even arrived yet: welcome. You will suffer, but in good company.

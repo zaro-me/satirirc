@@ -30,8 +30,7 @@ Saudações, usuário. O estagiário de novo. A 0.2.1 é **a internacional**: o 
 - O aviso de versão nova chega na sua língua.
 
 ### Consertos
-- O Pazé agora é só **Pazé** em todo canto, a pedido dele. Igual o Zaro. Sobrenome é coisa de cartório.
-- Nos créditos do Satirismo (2011–2015), o **Rafael "Screw" Mordente** agora aparece também como **compositor da trilha sonora do canal**, junto com o Zaro. Passou batido na primeira edição, e a gente prefere corrigir antes de ele ver.
+- Ajustes nos textos não-técnicos da wiki. O estagiário não foi consultado.
 
 ### Quem fez esta versão acontecer
 Os testadores de sempre: **gbmetzner**, **hebe**, **berim**, **jaguatiricasilva**, **Evandrinho_Sataneiro** e **MaddoGaranto** (que continua não sendo o Pazé). E os gringos que ainda nem chegaram: sejam bem-vindos, vocês vão sofrer.
