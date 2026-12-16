@@ -13,6 +13,7 @@
 'use strict';
 
 (function (global) {
+  const Tx = (typeof window !== 'undefined' && window.Tx) || ((s, ...v) => (Array.isArray(s) && s.raw ? s.reduce((a, x, i) => a + x + (i < v.length ? v[i] : ''), '') : s));
   let ctx = null;
   const contexto = () => {
     ctx ||= new AudioContext();
@@ -25,16 +26,16 @@
   //   bipe: avisos de mensagem       conectar: pra tocar no lugar do modem
   // Todos funcionam no /som (quem tem o SatirIRC ouve junto).
   const CLIPES = [
-    { id: 'legal-demais', grupo: 'satirismo', nome: 'Oi, eu sou o Satirismo.org! Legal, demais!' },
-    { id: 'chutambo', grupo: 'satirismo', nome: '100% Jesus, isso é Chutambô!' },
-    { id: 'quem-voltou', grupo: 'satirismo', nome: 'Ó quem voltou, sô! (Louco do Saco)' },
-    { id: 'magal-crendo', grupo: 'satirismo', nome: 'Gente, o Magal tá crendo!' },
-    { id: 'destroi-tudo', grupo: 'satirismo', nome: 'Por que você destrói tudo o que eu amo?' },
-    { id: 'reginaldo', grupo: 'satirismo', nome: 'Tá gravando aí, Reginaldo?' },
-    { id: 'cromofoda', grupo: 'satirismo', nome: 'Nossa, que cromofoda que estamos!' },
-    { id: 'entao-deu', grupo: 'satirismo', nome: 'Então deu, né? (Louco do Saco)' },
+    { id: 'legal-demais', grupo: 'satirismo', nome: Tx('Oi, eu sou o Satirismo.org! Legal, demais!') },
+    { id: 'chutambo', grupo: 'satirismo', nome: Tx('100% Jesus, isso é Chutambô!') },
+    { id: 'quem-voltou', grupo: 'satirismo', nome: Tx('Ó quem voltou, sô! (Louco do Saco)') },
+    { id: 'magal-crendo', grupo: 'satirismo', nome: Tx('Gente, o Magal tá crendo!') },
+    { id: 'destroi-tudo', grupo: 'satirismo', nome: Tx('Por que você destrói tudo o que eu amo?') },
+    { id: 'reginaldo', grupo: 'satirismo', nome: Tx('Tá gravando aí, Reginaldo?') },
+    { id: 'cromofoda', grupo: 'satirismo', nome: Tx('Nossa, que cromofoda que estamos!') },
+    { id: 'entao-deu', grupo: 'satirismo', nome: Tx('Então deu, né? (Louco do Saco)') },
     { id: 'bruh', grupo: 'basico', nome: 'Bruh' },
-    { id: 'grilo', grupo: 'basico', nome: 'Grilo (silêncio constrangedor)' },
+    { id: 'grilo', grupo: 'basico', nome: Tx('Grilo (silêncio constrangedor)') },
     { id: 'wololo', grupo: 'basico', nome: 'Wololo' },
     { id: 'iceque', grupo: 'bipe', nome: 'Iceque' },
     { id: 'emiesieni', grupo: 'bipe', nome: 'Emiesieni' },
@@ -147,15 +148,15 @@
 
   // Bipes "de época". Nenhum é cópia de som de ninguém: é o clima, não a marca.
   const BIPES = {
-    classico: { nome: 'Clássico SatirIRC', tocar: (c, o, t) => { tom(c, o, [880], t, 0.11, 0.05, 'square'); tom(c, o, [1320], t + 0.1, 0.12, 0.05, 'square'); } },
-    pager: { nome: 'Pager de médico', tocar: (c, o, t) => { for (let i = 0; i < 3; i++) tom(c, o, [2048], t + i * 0.11, 0.07, 0.05, 'square'); } },
-    gota: { nome: 'Gota d\'água (bloop)', tocar: (c, o, t) => { deslize(c, o, 1500, 420, t, 0.16, 0.3); deslize(c, o, 900, 300, t + 0.12, 0.12, 0.12); } },
+    classico: { nome: Tx('Clássico SatirIRC'), tocar: (c, o, t) => { tom(c, o, [880], t, 0.11, 0.05, 'square'); tom(c, o, [1320], t + 0.1, 0.12, 0.05, 'square'); } },
+    pager: { nome: Tx('Pager de médico'), tocar: (c, o, t) => { for (let i = 0; i < 3; i++) tom(c, o, [2048], t + i * 0.11, 0.07, 0.05, 'square'); } },
+    gota: { nome: Tx('Gota d\'água (bloop)'), tocar: (c, o, t) => { deslize(c, o, 1500, 420, t, 0.16, 0.3); deslize(c, o, 900, 300, t + 0.12, 0.12, 0.12); } },
     plim: { nome: 'Plim-plim', tocar: (c, o, t) => { tom(c, o, [1568], t, 0.5, 0.25, 'sine', true); tom(c, o, [2093], t + 0.13, 0.6, 0.22, 'sine', true); } },
-    oitobits: { nome: 'Fliperama 8-bit', tocar: (c, o, t) => { [523, 659, 784, 1047].forEach((f, i) => tom(c, o, [f], t + i * 0.055, 0.06, 0.045, 'square')); } },
-    campainha: { nome: 'Campainha de balcão', tocar: (c, o, t) => { tom(c, o, [2637, 3520, 5274], t, 0.9, 0.22, 'sine', true); } },
-    telegrafo: { nome: 'Telégrafo (· · ·)', tocar: (c, o, t) => { for (let i = 0; i < 3; i++) tom(c, o, [760], t + i * 0.1, 0.05, 0.08); } },
-    porta: { nome: 'Porta abrindo (toc-toc)', tocar: (c, o, t) => { chiado(c, o, t, 0.06, 900, 600, 0.5); chiado(c, o, t + 0.16, 0.06, 850, 600, 0.5); } },
-    uhum: { nome: 'Uh-uhm (sobe e desce)', tocar: (c, o, t) => { deslize(c, o, 500, 760, t, 0.14, 0.18, 'triangle'); deslize(c, o, 640, 380, t + 0.17, 0.18, 0.18, 'triangle'); } },
+    oitobits: { nome: Tx('Fliperama 8-bit'), tocar: (c, o, t) => { [523, 659, 784, 1047].forEach((f, i) => tom(c, o, [f], t + i * 0.055, 0.06, 0.045, 'square')); } },
+    campainha: { nome: Tx('Campainha de balcão'), tocar: (c, o, t) => { tom(c, o, [2637, 3520, 5274], t, 0.9, 0.22, 'sine', true); } },
+    telegrafo: { nome: Tx('Telégrafo (· · ·)'), tocar: (c, o, t) => { for (let i = 0; i < 3; i++) tom(c, o, [760], t + i * 0.1, 0.05, 0.08); } },
+    porta: { nome: Tx('Porta abrindo (toc-toc)'), tocar: (c, o, t) => { chiado(c, o, t, 0.06, 900, 600, 0.5); chiado(c, o, t + 0.16, 0.06, 850, 600, 0.5); } },
+    uhum: { nome: Tx('Uh-uhm (sobe e desce)'), tocar: (c, o, t) => { deslize(c, o, 500, 760, t, 0.14, 0.18, 'triangle'); deslize(c, o, 640, 380, t + 0.17, 0.18, 0.18, 'triangle'); } },
   };
 
   // ---------------------------------------------------------------- tocar
@@ -233,15 +234,15 @@
   function opcoes(tipo, meus = []) {
     const g = [];
     if (tipo === 'modem') {
-      g.push(['Ao conectar', [['arq:modem', 'Modem discado (gravação de verdade)'], ...doGrupo('conectar'), ['sint:modem', 'Modem sintetizado (o da v0.1)']]]);
+      g.push([Tx('Ao conectar'), [['arq:modem', Tx('Modem discado (gravação de verdade)')], ...doGrupo('conectar'), ['sint:modem', Tx('Modem sintetizado (o da v0.1)')]]]);
     }
     if (tipo === 'bip') {
       const [primeiro, ...resto] = Object.entries(BIPES).map(([k, v]) => ['sint:' + k, v.nome]);
-      g.push(['Bipes', [primeiro, ...doGrupo('bipe'), ...resto]]);
+      g.push([Tx('Bipes'), [primeiro, ...doGrupo('bipe'), ...resto]]);
     }
-    g.push(['Básicos', doGrupo('basico')]);
+    g.push([Tx('Básicos'), doGrupo('basico')]);
     g.push(['Satirismo', doGrupo('satirismo')]);
-    if (meus.length) g.push(['Meus sons', meus.map((n) => ['meu:' + n, n])]);
+    if (meus.length) g.push([Tx('Meus sons'), meus.map((n) => ['meu:' + n, n])]);
     return g;
   }
 

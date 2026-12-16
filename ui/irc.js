@@ -4,6 +4,7 @@
 'use strict';
 
 (function (global) {
+  const Tx = (typeof window !== 'undefined' && window.Tx) || ((s, ...v) => (Array.isArray(s) && s.raw ? s.reduce((a, x, i) => a + x + (i < v.length ? v[i] : ''), '') : s));
   const SO = global.ponte && global.ponte.plataforma === 'mac' ? 'Mac' : 'Windows';
   const ESPACO_MSG = 350; // ms entre linhas seguidas
   const VERSAO = `SatirIRC ${(typeof window !== 'undefined' && window.ponte && window.ponte.versao) || '0.1b'} (${SO}) - o IRC do satirismo.org`;
@@ -92,7 +93,7 @@
     }
 
     limpar() {
-      if (this.jwtPedido) this.fimJwt(null, 'a conexão caiu');
+      if (this.jwtPedido) this.fimJwt(null, Tx('a conexão caiu'));
       this.nick = '';
       this.conta = null;
       this.registrado = false;
@@ -157,7 +158,7 @@
       this.limpar();
       this.nickDesejado = nick;
       this.senha = senha || null;
-      this.nomeReal = nomeReal || 'Fã do Satirismo (SatirIRC)';
+      this.nomeReal = nomeReal || Tx('Fã do Satirismo (SatirIRC)');
       this.usuario = (usuario || 'satiri').replace(/[^\w.-]/g, '').slice(0, 20) || 'satiri';
       this.senhaServidor = senhaServidor || null;
       this.contaLogin = conta || null;
@@ -167,7 +168,7 @@
       await this.t.conectar(this.servidor);
     }
 
-    sair(mensagem = 'SatirIRC: fui, mas volto pior') {
+    sair(mensagem = Tx('SatirIRC: fui, mas volto pior')) {
       this.saindoDeVez = true;
       if (this.conectado) this.enviar('QUIT :' + mensagem);
       setTimeout(() => this.t.desconectar(), 400);
@@ -227,7 +228,7 @@
 
     cmd_PING(m, p) { this.enviar('PONG :' + (p[0] || '')); }
 
-    cmd_ERROR(m, p, tempo) { this.emitir('status', { texto: 'Servidor: ' + (p[0] || ''), tempo, tipo: 'erro' }); }
+    cmd_ERROR(m, p, tempo) { this.emitir('status', { texto: Tx('Servidor: ') + (p[0] || ''), tempo, tipo: 'erro' }); }
 
     cmd_CAP(m, p) {
       const sub = (p[1] || '').toUpperCase();
@@ -306,10 +307,10 @@
           if (cmd === 'VERSION') this.enviar(`NOTICE ${de} :\x01VERSION ${VERSAO}\x01`);
           else if (cmd === 'PING') this.enviar(`NOTICE ${de} :\x01PING ${ctcp[2]}\x01`);
           else if (cmd === 'TIME') this.enviar(`NOTICE ${de} :\x01TIME ${new Date().toString()}\x01`);
-          this.emitir('status', { texto: `${de} te mandou um CTCP ${cmd}`, tempo });
+          this.emitir('status', { texto: Tx`${de} te mandou um CTCP ${cmd}`, tempo });
           return;
         } else {
-          this.emitir('status', { texto: `Resposta CTCP ${cmd} de ${de}: ${ctcp[2]}`, tempo });
+          this.emitir('status', { texto: Tx`Resposta CTCP ${cmd} de ${de}: ${ctcp[2]}`, tempo });
           return;
         }
       }
@@ -407,7 +408,7 @@
 
     cmd_MODE(m, p, tempo) {
       const alvo = p[0];
-      if (!this.ehCanal(alvo)) { this.emitir('status', { texto: `Seus modos: ${p.slice(1).join(' ')}`, tempo }); return; }
+      if (!this.ehCanal(alvo)) { this.emitir('status', { texto: Tx`Seus modos: ${p.slice(1).join(' ')}`, tempo }); return; }
       const c = this.canal(alvo, true);
       const { modos: modosPrefixo, simbolos } = this.prefixos();
       const chanmodes = (this.isupport.CHANMODES || 'Ibe,k,fl,imnst').split(',');
@@ -474,7 +475,7 @@
       if (this.jwtPedido) return this.jwtPedido.promessa;
       let ok, falha;
       const promessa = new Promise((a, b) => { ok = a; falha = b; });
-      const timer = setTimeout(() => this.fimJwt(null, 'o servidor não respondeu o EXTJWT'), 15000);
+      const timer = setTimeout(() => this.fimJwt(null, Tx('o servidor não respondeu o EXTJWT')), 15000);
       this.jwtPedido = { promessa, ok, falha, timer, partes: [] };
       this.enviar('EXTJWT *');
       return promessa;
@@ -484,7 +485,7 @@
       if (!j) return;
       this.jwtPedido = null;
       clearTimeout(j.timer);
-      if (token) j.ok(token); else j.falha(new Error(erro || 'sem token'));
+      if (token) j.ok(token); else j.falha(new Error(erro || Tx('sem token')));
     }
     cmd_EXTJWT(m, p) {
       if (!this.jwtPedido) return;
@@ -622,12 +623,13 @@
           this.whoisTemp = null;
           break;
         case '401': case '402': case '403': case '404': case '405': case '406': case '411': case '412':
-        case '421': if (p[1] === 'EXTJWT' && this.jwtPedido) { this.fimJwt(null, 'este servidor não tem EXTJWT'); break; }
+        case '421': if (p[1] === 'EXTJWT' && this.jwtPedido) { this.fimJwt(null, Tx('este servidor não tem EXTJWT')); break; }
         // fallthrough
         case '441': case '442': case '443': case '461': case '471': case '473': case '474':
         case '475': case '477': case '478': case '481': case '482': case '484': case '485': case '489':
           this.emitir('erro', { codigo: n, alvo: p.length > 2 ? p[1] : '', texto, tempo });
           break;
+        case '687': break; // LANGUAGE aceito (o app em inglês pede); não precisa aparecer
         default:
           if (Number(n) >= 400 && Number(n) < 600) this.emitir('erro', { codigo: n, alvo: p.length > 2 ? p[1] : '', texto, tempo });
           else this.emitir('status', { texto: p.slice(1).join(' '), tempo, numerico: n });
@@ -705,7 +707,7 @@
         const este = ws;
         ws.onopen = () => estado.forEach((f) => f({ estado: 'conectado', servidor: new URL(url).host }));
         ws.onmessage = (e) => String(e.data).split(/\r?\n/).filter(Boolean).forEach((l) => recebe.forEach((f) => f(l)));
-        ws.onclose = () => { if (ws === este) { ws = null; estado.forEach((f) => f({ estado: 'desconectado', motivo: 'a conexão caiu' })); } };
+        ws.onclose = () => { if (ws === este) { ws = null; estado.forEach((f) => f({ estado: 'desconectado', motivo: Tx('a conexão caiu') })); } };
         return Promise.resolve();
       },
       enviar(l) { if (ws && ws.readyState === 1) ws.send(l); },

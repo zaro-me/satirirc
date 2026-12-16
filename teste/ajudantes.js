@@ -31,12 +31,13 @@ const verificar = (cond, msg) => { if (!cond) throw new Error('FALHOU: ' + msg);
 // O aviso de 18+ aparece antes de tudo numa pasta de dados nova. Os roteiros confirmam sozinhos;
 // quem quer testar o aviso em si põe window.__testeIdade = true logo no começo.
 setInterval(() => {
-  if (window.__testeIdade || !tituloModal().includes('maiores de 18')) return;
+  const ingles = tituloModal().includes('adults only');
+  if (window.__testeIdade || !(tituloModal().includes('maiores de 18') || ingles)) return;
   const caixa = modalAtual().querySelector('[name="maior18"]');
   if (!caixa || modalAtual().dataset.confirmando) return;
   modalAtual().dataset.confirmando = '1';
   caixa.checked = true;
-  clicar('Concordar');
+  clicar(ingles ? 'Agree' : 'Concordar');
 }, 100);
 async function rodar(passos) {
   try { await passos(); T.log('TUDO CERTO'); T.fim(0); }

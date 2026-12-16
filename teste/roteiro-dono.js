@@ -1,5 +1,5 @@
 // Roteiro 1: "zaro" (que já tem conta no servidor falso). Erra a senha, acerta, entra logado,
-// e passa por tudo da v0.2: painéis, conversas privadas, central do canal, macros,
+// e passa por tudo da v0.2: painéis, conversas privadas, configurações do canal, macros,
 // personagens, modo DOS.
 rodar(async () => {
   await esperarModal('Bem-vinde');
@@ -307,13 +307,27 @@ rodar(async () => {
   verificar(r().irc.usuario === 'nerdola', 'ident nerdola no USER');
   verificar(r().irc.conta === 'zaro', 'continua logado pelo SASL depois de reconectar');
 
-  // Central do canal (zaro não é @ lá: só olha).
+  // Configurações do canal (zaro não é @ lá: só olha; mas logado, então o ChanServ responde).
   S.focar(S.acharBuffer(r(), '#SATIRISMO.ORG').chave);
   S.centralDoCanal();
-  await esperarModal('Central do canal');
+  await esperarModal('Configurações do canal');
   await dormir(600);
   verificar(modalAtual().querySelector('[name="m_t"]').checked, 'modo +t lido do servidor');
-  await T.foto('11-central-do-canal');
+  {
+    const cx = modalAtual().querySelector('.chanserv-canal');
+    const bt = (txt) => [...cx.querySelectorAll('button')].find((x) => x.textContent === txt);
+    verificar(cx && bt('Registrar o canal') && bt('Pegar o @') && bt('Informações') && bt('@ automático'), 'Configurações do canal têm a caixa do ChanServ');
+    verificar(bt('Registrar o canal').disabled && bt('@ automático').disabled && !bt('Informações').disabled, 'sem @: registrar e dar acesso ficam desligados');
+    const saiu = [];
+    const ouvirCs = (e) => { if (e.saida && /^PRIVMSG ChanServ /.test(e.linha)) saiu.push(e.linha); };
+    r().irc.on('bruto', ouvirCs);
+    bt('Informações').click();
+    bt('Pegar o @').click();
+    await dormir(300);
+    r().irc.off && r().irc.off('bruto', ouvirCs);
+    verificar(saiu.includes('PRIVMSG ChanServ :INFO #SATIRISMO.ORG') && saiu.includes('PRIVMSG ChanServ :OP #SATIRISMO.ORG'), 'botões mandam INFO e OP pro ChanServ: ' + saiu.join(' | '));
+  }
+  await T.foto('11-configuracoes-do-canal');
   clicar('Cancelar');
 
   // Macros do usuário (os de fábrica) e personagens.

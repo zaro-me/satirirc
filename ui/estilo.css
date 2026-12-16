@@ -812,3 +812,9 @@ body[data-paleta="suave"] .manual-solto ::-webkit-scrollbar-track { background: 
 .modal.sobre-com-abas .folha-sobre { max-height: calc(100vh - 190px); overflow-y: auto; }
 .modal.sobre-com-abas .corpo-modal { overflow: hidden; }
 .sobre-aviso p { margin: 4px 0 8px; line-height: 1.35; }
+
+/* Configurações do canal: a caixa do ChanServ */
+.chanserv-canal .botoes-cs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+.chanserv-canal .novo-canal { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chanserv-canal .novo-canal input { flex: 1 1 160px; min-width: 120px; }
+.modal.central .corpo-modal { max-height: calc(100vh - 120px); overflow-y: auto; }

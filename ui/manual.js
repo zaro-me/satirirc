@@ -100,7 +100,7 @@ O botão **Organizar** arruma tudo de uma vez: cascata, lado a lado, grade, ou "
 O **×** da janela só esconde: a conversa continua na árvore. Pra sair do canal de verdade: «/part», ou botão direito → Sair do canal. No Windows, o X do programa manda ele pra bandeja (o bonequinho perto do relógio) e você continua conectado; pra sair de verdade, Arquivo → Sair.
 
 ### Botão direito no título
-No título de um canal (ou na linha do assunto, logo abaixo), o botão direito mostra **Mudar o assunto**, Copiar o assunto e a Central do canal. Dois cliques no assunto também abre pra editar. Veja [[dono-de-canal|Dono de canal]].
+No título de um canal (ou na linha do assunto, logo abaixo), o botão direito mostra **Mudar o assunto**, Copiar o assunto e as Configurações do canal. Dois cliques no assunto também abre pra editar. Veja [[dono-de-canal|Dono de canal]].
 
 ### Pulando de janela
 - «Ctrl+Tab» vai pra próxima; «Ctrl+Shift+Tab» volta.
@@ -535,8 +535,16 @@ Pra o [[satirzinho|Satirzinho]] moderar o seu canal: «/cs AMODE #meucanal +o Sa
 
 Você registrou o canal. Agora você manda. Este capítulo trata do exercício responsável desse poder, ou pelo menos do exercício.
 
-### A Central do canal
-Botão direito no título da janela → **Central do canal** (ou Canais → Central do canal). Ali você muda o assunto, liga e desliga os modos com caixinhas, vê e tira os bans. Tudo o que está abaixo pode ser feito por lá, sem decorar nada.
+### As Configurações do canal
+Botão direito no título da janela → **Configurações do canal** (ou Canais → Configurações do canal). Ali você muda o assunto, liga e desliga os modos com caixinhas, vê e tira os bans. Tudo o que está abaixo pode ser feito por lá, sem decorar nada.
+
+Lá embaixo fica a caixa do **ChanServ**, o síndico, com botões pra:
+- **Registrar o canal**: vira seu de papel passado (precisa ser @ e estar logado). Ver [[chanserv|ChanServ]].
+- **Pegar o @**: o ChanServ te devolve o @ num canal que é seu.
+- **Informações** e **Lista de acessos**: quem é o dono e quem ganha @ ou voz sozinho.
+- **@ automático**, **Voz automática** e **Tirar acesso**: escreve o apelido e aperta. A pessoa precisa ter conta registrada.
+
+As respostas do ChanServ chegam na janela de Status. Passar o canal pra outra pessoa e apagar o registro continuam só pelo «/cs», de propósito: é o tipo de botão que ninguém deveria apertar sem querer.
 
 ### O assunto (tópico)
 - **Botão direito no título** da janela (ou na linha do assunto) → **Mudar o assunto**. Ou dois cliques no assunto. Ou «/assunto».
@@ -545,7 +553,7 @@ Botão direito no título da janela → **Central do canal** (ou Canais → Cent
 - Com o modo **+t**, só operador muda. Sem ele, qualquer um, o que é uma experiência sociológica interessante.
 
 ### Os modos do canal
-Ligue com «/mode #canal +modo» e desligue com «-modo». Ou pelas caixinhas da Central.
+Ligue com «/mode #canal +modo» e desligue com «-modo». Ou pelas caixinhas das Configurações do canal.
 
 | Modo | Faz |
 |---|---|
@@ -576,7 +584,7 @@ A lista oficial e completa: «/quote HELP cmodes».
 - «/kick apelido motivo» (ou «/k»): expulsa. A pessoa pode voltar.
 - «/ban apelido»: proíbe de entrar. Sozinho, o SatirIRC monta a máscara «apelido!*@*».
 - Máscara é «apelido!usuário@endereço», com «*» valendo qualquer coisa. No Satirismo, o endereço de cada pessoa vem disfarçado (termina em «.satirismo»), e banir pelo disfarce pega a pessoa mesmo se ela trocar de apelido. «/cs HOWTOBAN #canal apelido» sugere a máscara certa.
-- Pra tirar um ban: «/mode #canal -b máscara», ou pela Central.
+- Pra tirar um ban: «/mode #canal -b máscara», ou pelas Configurações do canal.
 - Botão direito no apelido mostra kick e ban prontos.
 - Ban de castigo, que sai sozinho depois de uns minutos: «!castigo» do [[satirzinho|Satirzinho]].
 
@@ -906,7 +914,7 @@ O João e o Rafael já vinham da banda de "funk satânico" U.D.R., a pré-histó
 
 ### A velha-guarda
 Ninguém faz um canal desses sozinho, nem a três. A velha-guarda:
-- **Pazé** (Gabriel Sousa Spada): fundador honorário em espírito. Se estivesse em BH em 2011, teria sido o primeiro chamado. Cresceu junto com o Zaro, era da turma do mIRC desde criança e é o Pazé da Turma do Tiaguinho, ou seja, ele mesmo.
+- **Pazé**: fundador honorário em espírito. Se estivesse em BH em 2011, teria sido o primeiro chamado. Cresceu junto com o Zaro, era da turma do mIRC desde criança e é o Pazé da Turma do Tiaguinho, ou seja, ele mesmo.
 - **Magal** (Rodrigo Magal): o do Magalzão Show, do Magal Crendo e do Bissexos, o Confuso.
 - **Gordão Sedução** (Maurício Ozório): câmera, editor e um dos que mais tempo ficaram. É o Peterson e praticamente todos os personagens gordos do canal.
 - **Leo Gael**: direção e edição, do piloto do Suicídio Social ao Satirismo.doc.

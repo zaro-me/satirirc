@@ -14,6 +14,7 @@
 // Dentro do canal de dados: os bytes em pedaços de 64 KB, depois "FIM"; quem recebe responde "OK".
 (function (global) {
   'use strict';
+  const Tx = (typeof window !== 'undefined' && window.Tx) || ((s, ...v) => (Array.isArray(s) && s.raw ? s.reduce((a, x, i) => a + x + (i < v.length ? v[i] : ''), '') : s));
 
   const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
   const PEDACO = 64 * 1024;
@@ -59,7 +60,7 @@
       const { done, value } = await leitor.read();
       if (done) return txt;
       txt += value;
-      if (txt.length > MAX_SDP) { leitor.cancel().catch(() => {}); throw new Error('combinação grande demais'); }
+      if (txt.length > MAX_SDP) { leitor.cancel().catch(() => {}); throw new Error(Tx('combinação grande demais')); }
     }
   }
   // Sem "trickle": espera juntar os endereços (até 4 s) e manda tudo de uma vez.
@@ -116,10 +117,10 @@
       const pc = new RTCPeerConnection({ iceServers: ice });
       t.pc = pc;
       pc.addEventListener('connectionstatechange', () => {
-        if (pc.connectionState === 'failed') falharRede(t, 'a conexão direta não passou (roteador ou 4G muito fechado)');
+        if (pc.connectionState === 'failed') falharRede(t, Tx('a conexão direta não passou (roteador ou 4G muito fechado)'));
       });
       clearTimeout(t.timer);
-      t.timer = setTimeout(() => { if (t.estado === 'conectando') falharRede(t, 'a conexão direta não abriu em 30 s'); }, ESPERA_CONEXAO);
+      t.timer = setTimeout(() => { if (t.estado === 'conectando') falharRede(t, Tx('a conexão direta não abriu em 30 s')); }, ESPERA_CONEXAO);
       return pc;
     }
 
@@ -132,7 +133,7 @@
     // ---- quem manda
     // id: só a FServ passa, pra oferta sair com o id que quem pediu está esperando.
     function oferecer(rede, nick, arquivo, id) {
-      if (id != null && (!ID_OK.test(id) || lista.has(id))) throw new Error('id inválido');
+      if (id != null && (!ID_OK.test(id) || lista.has(id))) throw new Error(Tx('id inválido'));
       const t = { id: id || novoId(), rede, nick, papel: 'envia', nome: nomeQueCabe(arquivo.name), tamanho: arquivo.size, arquivo, estado: 'oferecido', feitos: 0 };
       lista.set(t.id, t);
       ctcp(t, `OFERTA ${t.id} ${t.tamanho} ${encodeURIComponent(t.nome)}`);
@@ -151,7 +152,7 @@
       dc.bufferedAmountLowThreshold = 1024 * 1024;
       dc.onopen = () => despejar(t).catch((e) => falhar(t, e.message));
       dc.onmessage = (e) => { if (e.data === 'OK') fim(t, 'concluido'); };
-      dc.onclose = () => { if (t.estado === 'transferindo') falhar(t, 'a outra ponta fechou a conexão'); };
+      dc.onclose = () => { if (t.estado === 'transferindo') falhar(t, Tx('a outra ponta fechou a conexão')); };
       await pc.setLocalDescription(await pc.createOffer());
       await esperarIce(pc);
       if (t.estado !== 'conectando') return;
@@ -170,7 +171,7 @@
         if (dc.bufferedAmount > 8 * 1024 * 1024) {
           await new Promise((ok) => { dc.onbufferedamountlow = () => { dc.onbufferedamountlow = null; ok(); }; });
         }
-        if (dc.readyState !== 'open') return falhar(t, 'a conexão caiu no meio');
+        if (dc.readyState !== 'open') return falhar(t, Tx('a conexão caiu no meio'));
         const buf = await t.arquivo.slice(pos, pos + PEDACO).arrayBuffer();
         dc.send(buf);
         t.feitos = Math.min(t.tamanho, pos + buf.byteLength);
@@ -179,7 +180,7 @@
       dc.send('FIM');
       t.estado = 'finalizando';
       avisar(t);
-      t.timer = setTimeout(() => { if (t.estado === 'finalizando') falhar(t, 'a outra ponta não confirmou'); }, 60000);
+      t.timer = setTimeout(() => { if (t.estado === 'finalizando') falhar(t, Tx('a outra ponta não confirmou')); }, 60000);
     }
 
     // ---- quem recebe
@@ -190,16 +191,16 @@
       avisar(t);
       try {
         t.h = await disco.abrir(t.nome, t.tamanho);
-      } catch (e) { ctcp(t, `RECUSO ${t.id}`); return falhar(t, 'não consegui criar o arquivo: ' + semPrefixoDoElectron(e.message)); }
+      } catch (e) { ctcp(t, `RECUSO ${t.id}`); return falhar(t, Tx('não consegui criar o arquivo: ') + semPrefixoDoElectron(e.message)); }
       ctcp(t, `ACEITO ${t.id}`);
       clearTimeout(t.timer);
-      t.timer = setTimeout(() => { if (t.estado === 'conectando') falharRede(t, 'a conexão direta não abriu em 30 s'); }, ESPERA_CONEXAO + 10000);
+      t.timer = setTimeout(() => { if (t.estado === 'conectando') falharRede(t, Tx('a conexão direta não abriu em 30 s')); }, ESPERA_CONEXAO + 10000);
     }
     function recusar(id) {
       const t = lista.get(id);
       if (!t || t.estado !== 'oferta') return;
       ctcp(t, `RECUSO ${t.id}`);
-      fim(t, 'recusado', 'você recusou');
+      fim(t, 'recusado', Tx('você recusou'));
     }
 
     async function responderOferta(t, sdp) {
@@ -213,7 +214,7 @@
         dc.onmessage = async (m) => {
           if (typeof m.data === 'string') {
             if (m.data !== 'FIM' || t.estado !== 'transferindo') return;
-            if (t.feitos !== t.tamanho) return falhar(t, `chegaram ${t.feitos} de ${t.tamanho} bytes`);
+            if (t.feitos !== t.tamanho) return falhar(t, Tx`chegaram ${t.feitos} de ${t.tamanho} bytes`);
             t.estado = 'finalizando';   // daqui pra frente, a outra ponta fechar é normal
             let r;
             try { r = await disco.fechar(t.h); } catch (e) { return falhar(t, semPrefixoDoElectron(e.message)); }
@@ -225,11 +226,11 @@
             return;
           }
           t.feitos += m.data.byteLength;
-          if (t.feitos > t.tamanho) { ctcp(t, `CANCELA ${t.id}`); return falhar(t, 'veio mais do que o combinado'); }
+          if (t.feitos > t.tamanho) { ctcp(t, `CANCELA ${t.id}`); return falhar(t, Tx('veio mais do que o combinado')); }
           disco.escrever(t.h, new Uint8Array(m.data));
           if (Date.now() - ultimoAviso > 250) { ultimoAviso = Date.now(); avisar(t); }
         };
-        dc.onclose = () => { if (t.estado === 'transferindo') falhar(t, 'a outra ponta fechou a conexão'); };
+        dc.onclose = () => { if (t.estado === 'transferindo') falhar(t, Tx('a outra ponta fechou a conexão')); };
       };
       await pc.setRemoteDescription({ type: 'offer', sdp });
       await pc.setLocalDescription(await pc.createAnswer());
@@ -242,7 +243,7 @@
       const t = lista.get(id);
       if (!t) return;
       ctcp(t, `CANCELA ${t.id}`);
-      fim(t, 'cancelado', 'você cancelou');
+      fim(t, 'cancelado', Tx('você cancelou'));
     }
 
     // ---- CTCP que chegou: "SATIRP2P <resto>" de <nick>
@@ -270,8 +271,8 @@
       if (cmd === 'ACEITO' && t.papel === 'envia' && t.estado === 'oferecido') {
         return comecarEnvio(t).catch((e) => falhar(t, e.message));
       }
-      if (cmd === 'RECUSO') return fim(t, 'recusado', `${nick} recusou`);
-      if (cmd === 'CANCELA') return fim(t, 'cancelado', `${nick} cancelou`);
+      if (cmd === 'RECUSO') return fim(t, 'recusado', Tx`${nick} recusou`);
+      if (cmd === 'CANCELA') return fim(t, 'cancelado', Tx`${nick} cancelou`);
       if (cmd === 'SDP' && t.estado === 'conectando') {
         const [i, n, pedaco] = [Number(a[0]), Number(a[1]), a[2]];
         if (!(Number.isInteger(n) && Number.isInteger(i) && n >= 1 && n <= 40 && i >= 1 && i <= n) || !B64URL.test(pedaco || '')) return;
@@ -279,7 +280,7 @@
         if (t.sdp.filter(Boolean).length < n) return;
         const sdp = await descomprimir(t.sdp.join('')).catch(() => null);
         t.sdp = [];
-        if (!sdp) return falhar(t, 'combinação embaralhada');
+        if (!sdp) return falhar(t, Tx('combinação embaralhada'));
         if (t.papel === 'recebe') return responderOferta(t, sdp).catch((e) => falhar(t, e.message));
         return t.pc.setRemoteDescription({ type: 'answer', sdp }).catch((e) => falhar(t, e.message));
       }

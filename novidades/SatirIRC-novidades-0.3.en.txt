@@ -1,0 +1,6 @@
+- The international one: SatirIRC now speaks English. If your computer is in English, the app opens in English and takes you to #satirismo-en. Switch in Options → Connection → Idioma / Language.
+- Characters for gringos: lines from the original videos come in Portuguese with a grey subtitle; lines written for the app were rewritten in English. Names are never translated: Paçé is Paçé.
+- An English manual (F1), explaining Satirismo to people who never heard of it: a cult Brazilian comedy troupe that never got to TV.
+- Channel settings now have a ChanServ box: register the channel, get your @, info, access list, auto-@ and auto-voice.
+- English command names (/roast, /rainbow, /dice, /coin, /char, /p2p, /nosound, /register...). The Portuguese ones still work.
+- Thanks gbmetzner, hebe, berim, jaguatiricasilva, Evandrinho_Sataneiro and MaddoGaranto (who is still not Pazé).

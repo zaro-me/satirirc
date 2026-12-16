@@ -11,6 +11,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+// Textos que a pessoa vê: traduzidos pelo main.js (global.SatirTx), se ele já tiver carregado.
+const Tx = (s, ...v) => (global.SatirTx ? global.SatirTx(s, ...v) : (Array.isArray(s) && s.raw ? s.reduce((a, x, k) => a + x + (k < v.length ? v[k] : ''), '') : s));
 const { spawn } = require('child_process');
 
 const SITE = (process.env.SATIRIRC_SITE || 'https://satirismo.org').replace(/\/+$/, '');
@@ -73,15 +75,15 @@ function pedir(url, { cabecalhos = {}, limite, seguir = 0 } = {}) {
       if (res.statusCode !== 200) {
         res.resume();
         reject(new Error(res.statusCode >= 300 && res.statusCode < 400
-          ? 'o site mandou pra outro lugar (a trava do e-mail não reconheceu o app)'
-          : `o site respondeu ${res.statusCode}`));
+          ? Tx('o site mandou pra outro lugar (a trava do e-mail não reconheceu o app)')
+          : Tx`o site respondeu ${res.statusCode}`));
         return;
       }
       const total = Number(res.headers['content-length']) || 0;
-      if (total > limite) { res.destroy(); reject(new Error('arquivo grande demais')); return; }
+      if (total > limite) { res.destroy(); reject(new Error(Tx('arquivo grande demais'))); return; }
       resolve({ res, total });
     });
-    req.on('timeout', () => req.destroy(new Error('o site demorou demais pra responder')));
+    req.on('timeout', () => req.destroy(new Error(Tx('o site demorou demais pra responder'))));
     req.on('error', reject);
   });
 }
@@ -91,7 +93,7 @@ async function lerVersoes() {
   let texto = '';
   for await (const pedaco of res) {
     texto += pedaco;
-    if (texto.length > MAX_JSON) throw new Error('versao.json grande demais');
+    if (texto.length > MAX_JSON) throw new Error(Tx('versao.json grande demais'));
   }
   return JSON.parse(texto);
 }
@@ -99,7 +101,7 @@ async function lerVersoes() {
 // O que o site tem pra este tipo de app, se for mais novo. null = nada novo (ou não dá pra saber).
 async function procurar() {
   const tipo = tipoDesteApp();
-  if (!tipo) return { atual: VERSAO, nada: true, motivo: 'rodando do código-fonte' };
+  if (!tipo) return { atual: VERSAO, nada: true, motivo: Tx('rodando do código-fonte') };
   const v = await lerVersoes();
   const x = v && v[tipo];
   if (!x || typeof x !== 'object') return { atual: VERSAO, nada: true };
@@ -108,7 +110,9 @@ async function procurar() {
     return { atual: VERSAO, nada: true };
   }
   if (!maisNova(versao, VERSAO)) return { atual: VERSAO, nada: true };
-  const novidades = typeof x.novidades === 'string' ? x.novidades : (typeof v.novidades === 'string' && versao === v.versao ? v.novidades : '');
+  let novidades = typeof x.novidades === 'string' ? x.novidades : (typeof v.novidades === 'string' && versao === v.versao ? v.novidades : '');
+  // App em inglês: as novidades em inglês, quando o site tiver (versão velha do site não tem: fica o português).
+  if (typeof global.SatirIdiomaAgora === 'function' && global.SatirIdiomaAgora() === 'en' && typeof x.novidades_en === 'string' && x.novidades_en) novidades = x.novidades_en;
   return { atual: VERSAO, versao, tipo, arquivo: x.arquivo, sha256: x.sha256, mb: x.mb, novidades: novidades.slice(0, 2000) };
 }
 
@@ -135,7 +139,7 @@ async function baixar(info, aoAndar) {
   await new Promise((resolve, reject) => {
     res.on('data', (b) => {
       feito += b.length;
-      if (feito > MAX_ARQUIVO) { res.destroy(new Error('arquivo grande demais')); return; }
+      if (feito > MAX_ARQUIVO) { res.destroy(new Error(Tx('arquivo grande demais'))); return; }
       h.update(b);
       if (Date.now() - ultimo > 200) { ultimo = Date.now(); aoAndar(feito, total); }
     });
@@ -147,7 +151,7 @@ async function baixar(info, aoAndar) {
   aoAndar(feito, total);
   if (h.digest('hex') !== info.sha256) {
     fs.rmSync(destino, { force: true });
-    throw new Error('o arquivo chegou diferente do que o site anunciou (código de conferência não bate). Nada foi trocado');
+    throw new Error(Tx('o arquivo chegou diferente do que o site anunciou (código de conferência não bate). Nada foi trocado'));
   }
   return destino;
 }
@@ -196,7 +200,7 @@ async function instalar(tipo, arquivo) {
   }
   if (tipo === 'portatil') {
     const alvo = process.env.PORTABLE_EXECUTABLE_FILE;
-    if (!alvo) throw new Error('não achei onde o portátil mora');
+    if (!alvo) throw new Error(Tx('não achei onde o portátil mora'));
     return powershellPorFora(pasta, [
       `$alvo = ${aspasPS(alvo)}`,
       `$novo = ${aspasPS(arquivo)}`,
@@ -212,7 +216,7 @@ async function instalar(tipo, arquivo) {
   if (tipo === 'mac_arm' || tipo === 'mac_intel') {
     const exe = app.getPath('exe');
     const i = exe.indexOf('.app/');
-    if (i < 0) throw new Error('não achei o SatirIRC.app');
+    if (i < 0) throw new Error(Tx('não achei o SatirIRC.app'));
     const bundle = exe.slice(0, i + 4);
     const script = path.join(path.dirname(arquivo), 'trocar.sh');
     fs.writeFileSync(script, [
@@ -236,7 +240,7 @@ async function instalar(tipo, arquivo) {
     spawn('/bin/sh', [script], { detached: true, stdio: 'ignore' }).unref();
     return true;
   }
-  throw new Error('este tipo de app não se atualiza sozinho');
+  throw new Error(Tx('este tipo de app não se atualiza sozinho'));
 }
 
 function iniciar({ mandarPraPagina, sairDeVez }) {
@@ -262,7 +266,7 @@ function iniciar({ mandarPraPagina, sairDeVez }) {
   ipcMain.handle('atualizacao:baixar-e-instalar', async (_e, info) => {
     try {
       const r = await procurar();                 // confere de novo no site: a página não escolhe arquivo
-      if (r.nada || r.versao !== info.versao) return { erro: 'essa versão não está mais no site' };
+      if (r.nada || r.versao !== info.versao) return { erro: Tx('essa versão não está mais no site') };
       const arquivo = await baixar(r, (feito, total) => mandarPraPagina('atualizacao:andamento', { feito, total }));
       if (process.env.SATIRIRC_ATUALIZAR_SECO === '1') return { ok: true, seco: true, arquivo };
       await instalar(r.tipo, arquivo);

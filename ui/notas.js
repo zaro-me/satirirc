@@ -13,6 +13,32 @@
   const N = [];
   const versao = (numero, data, texto) => N.push({ numero, data, texto });
 
+  // ====================================================================== 0.3
+
+  versao('0.3', '2026-12-16', String.raw`
+> "Agora o bug é bilíngue."
+> (Satirzinho, dev, sobre a internacionalização)
+
+Saudações, usuário. O estagiário de novo. A 0.3 é **a internacional**: o SatirIRC aprendeu inglês, coisa que o dev não conseguiu em 14 anos de cursinho.
+
+### O que tem de novo
+- **SatirIRC em inglês.** Quem instala com o computador em inglês (ou qualquer língua que não seja português) já abre o programa em inglês, cai no **#satirismo-en** em vez do «#SATIRISMO.ORG» e recebe o NickServ e o ChanServ em inglês. Quem já usava continua em português, que ninguém aqui é traidor da pátria. Dá pra trocar em Opções → Conexão → **Idioma / Language** (o programa reabre sozinho).
+- **Os personagens falam com os gringos do jeito certo:** fala tirada dos vídeos sai em português com **legenda em cinza**, igual filme estrangeiro; fala escrita pro app foi reescrita em inglês, na mesma voz. O horóscopo do Hipster foi refeito do zero, e o Satirzinho em inglês fala AOL. Nome não se traduz: Paçé é Paçé.
+- **Manual em inglês**, escrito por um primo do Satirzinho, Visiting Scholar em sabático indefinido, explicando pros gringos o que diabos é o Satirismo. Spoiler: uma trupe de comédia cult que nunca chegou na TV.
+- **Configurações do canal** (o nome novo da Central do canal), agora com a caixa do **ChanServ**: registrar o canal, pegar o @, ver informações e a lista de acessos, dar @ ou voz automática pra alguém, sem decorar comando nenhum. Ver [[dono-de-canal|Dono de canal]].
+- Comandos com nome em inglês também: «/roast», «/rainbow», «/dice», «/coin», «/char», «/p2p», «/nosound», «/register» e outros. Os em português continuam todos valendo.
+- O aviso de versão nova chega na sua língua.
+
+### Consertos
+- O Pazé agora é só **Pazé** em todo canto, a pedido dele. Igual o Zaro. Sobrenome é coisa de cartório.
+
+### Quem fez esta versão acontecer
+Os testadores de sempre: **gbmetzner**, **hebe**, **berim**, **jaguatiricasilva**, **Evandrinho_Sataneiro** e **MaddoGaranto** (que continua não sendo o Pazé). E os gringos que ainda nem chegaram: sejam bem-vindos, vocês vão sofrer.
+
+### Recado da redação
+Achou bug, em qualquer língua? Botão **📣 Feedback**. O Satirzinho lê tudo, inclusive em inglês, com a ajuda de um dicionário de 1998.
+`);
+
   // ====================================================================== 0.2
 
   versao('0.2', '2026-12-15', String.raw`

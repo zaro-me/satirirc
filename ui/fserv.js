@@ -16,6 +16,7 @@
 // o app aceita sozinho, porque foi ele que pediu (confere quem mandou, o id e o tamanho).
 (function (global) {
   'use strict';
+  const Tx = (typeof window !== 'undefined' && window.Tx) || ((s, ...v) => (Array.isArray(s) && s.raw ? s.reduce((a, x, i) => a + x + (i < v.length ? v[i] : ''), '') : s));
 
   const ID_OK = /^[a-z0-9]{10}$/;
   const PEDACO_IRC = 300;               // caracteres de itens por mensagem de IRC

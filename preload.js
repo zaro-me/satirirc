@@ -10,6 +10,7 @@ const ouvir = (canal) => (fn) => {
 contextBridge.exposeInMainWorld('ponte', {
   plataforma: process.platform === 'darwin' ? 'mac' : 'windows',
   versao: ipcRenderer.sendSync('app:versao'),
+  idioma: ipcRenderer.sendSync('app:idioma'),
   atualizacao: {
     procurar: () => ipcRenderer.send('atualizacao:procurar'),
     baixarEInstalar: (info) => ipcRenderer.invoke('atualizacao:baixar-e-instalar', info),
@@ -74,6 +75,7 @@ contextBridge.exposeInMainWorld('ponte', {
   aoIrFechar: ouvir('app:vai-fechar'),
   podeFechar: () => ipcRenderer.send('app:pode-fechar'),
   sair: () => ipcRenderer.send('app:sair'),
+  reiniciar: () => ipcRenderer.send('app:reiniciar'),
   tocandoAgora: () => ipcRenderer.invoke('tocando-agora'),
   segundosOcioso: () => ipcRenderer.invoke('ocioso'),
   fusoDoSistema: () => ipcRenderer.invoke('sistema:fuso'),

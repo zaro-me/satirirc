@@ -38,6 +38,41 @@ function salvarConfig(cfg) {
   fs.writeFileSync(arquivoConfig(), JSON.stringify(cfg, null, 2));
 }
 
+// Idioma da interface, decidido ANTES da página abrir (a página traduz enquanto monta):
+// 1. o que a pessoa escolheu (Opções); 2. quem já usava o SatirIRC continua em português
+// (tem config.json: ninguém troca de idioma sozinho numa atualização); 3. o idioma do sistema.
+// SATIRIRC_IDIOMA força (testes).
+function idiomaDaInterface() {
+  const forcado = (process.env.SATIRIRC_IDIOMA || '').toLowerCase();
+  if (forcado === 'pt' || forcado === 'en') return forcado;
+  const cfg = lerConfig();
+  if (cfg.idioma === 'pt' || cfg.idioma === 'en') return cfg.idioma;
+  if (fs.existsSync(arquivoConfig())) return 'pt';
+  const sistema = [...(app.getPreferredSystemLanguages ? app.getPreferredSystemLanguages() : []), app.getLocale()].filter(Boolean);
+  return sistema.length && /^pt\b/i.test(sistema[0]) ? 'pt' : 'en';
+}
+let idiomaEscolhido = null;
+const idiomaAgora = () => idiomaEscolhido || (app.isReady() ? (idiomaEscolhido = idiomaDaInterface()) : idiomaDaInterface());
+ipcMain.on('app:idioma', (e) => { e.returnValue = idiomaAgora(); });
+// Os textos daqui (bandeja, menu do Mac, erros) usam o mesmo dicionário da página: ui/lang/en.js.
+let dicEN = null;
+function Tx(s, ...v) {
+  const tpl = Array.isArray(s) && s.raw;
+  const chave = tpl ? s.join('{}') : s;
+  let saida = chave;
+  if (idiomaAgora() === 'en') {
+    if (!dicEN) {
+      try { const w = {}; new Function('window', fs.readFileSync(path.join(__dirname, 'ui', 'lang', 'en.js'), 'utf8'))(w); dicEN = w.SatirEN || {}; } catch { dicEN = {}; }
+    }
+    if (typeof dicEN[chave] === 'string') saida = dicEN[chave];
+  }
+  if (!tpl) return saida;
+  let i = 0;
+  return saida.replace(/\{(\d*)\}/g, (_m, n) => { const x = n === '' ? v[i++] : v[Number(n)]; return x === undefined || x === null ? '' : String(x); });
+}
+global.SatirTx = Tx;
+global.SatirIdiomaAgora = idiomaAgora;
+
 function criarJanela() {
   janela = new BrowserWindow({
     width: 1180,
@@ -97,7 +132,7 @@ function criarJanela() {
     setTimeout(() => { podeFechar = true; if (janela && !janela.isDestroyed()) janela.close(); }, 450);
   });
 
-  janela.on('closed', () => { janela = null; fecharTodos('janela fechada'); });
+  janela.on('closed', () => { janela = null; fecharTodos(Tx('janela fechada')); });
   janela.on('focus', limparRecado);
   janela.on('show', limparRecado);
   // Windows desligando ou trocando de usuário: não segura a janela na bandeja.
@@ -131,9 +166,9 @@ function criarBandeja() {
   bandeja.on('click', mostrarJanela);
   bandeja.on('double-click', mostrarJanela);
   bandeja.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Abrir o SatirIRC', click: mostrarJanela },
+    { label: Tx('Abrir o SatirIRC'), click: mostrarJanela },
     { type: 'separator' },
-    { label: 'Sair de verdade', click: sairDeVez },
+    { label: Tx('Sair de verdade'), click: sairDeVez },
   ]));
 }
 
@@ -159,8 +194,8 @@ function avisarQueFoiPraBandeja() {
   if (process.platform === 'win32') {
     bandeja.displayBalloon({
       iconType: 'info',
-      title: 'O SatirIRC continua aqui',
-      content: 'Fechou a janela, mas segue conectado aqui no bonequinho. Pra sair de verdade: clique direito nele → Sair de verdade. (Dá pra mudar isso em Opções → Aparência.)',
+      title: Tx('O SatirIRC continua aqui'),
+      content: Tx('Fechou a janela, mas segue conectado aqui no bonequinho. Pra sair de verdade: clique direito nele → Sair de verdade. (Dá pra mudar isso em Opções → Aparência.)'),
     });
   }
 }
@@ -171,6 +206,14 @@ function sairDeVez() {
   else app.quit();
 }
 ipcMain.on('app:sair', sairDeVez);
+// Trocar de idioma: fecha e abre de novo (a página traduz enquanto monta). O portátil roda de
+// uma cópia temporária; reabre o .exe de verdade.
+ipcMain.on('app:reiniciar', () => {
+  const exe = process.env.PORTABLE_EXECUTABLE_FILE;
+  app.relaunch(exe ? { execPath: exe, args: [] } : undefined);
+  saindoDeVez = true;
+  app.quit();
+});
 app.on('before-quit', () => { saindoDeVez = true; });
 app.on('will-quit', () => { if (bandeja) { bandeja.destroy(); bandeja = null; } });
 
@@ -181,27 +224,27 @@ const NO_MAC = process.platform === 'darwin';
 function montarMenuDoMac() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'SatirIRC', submenu: [
-      { role: 'about', label: 'Sobre o SatirIRC' },
+      { role: 'about', label: Tx('Sobre o SatirIRC') },
       { type: 'separator' },
-      { role: 'hide', label: 'Ocultar o SatirIRC' },
-      { role: 'hideOthers', label: 'Ocultar os outros' },
-      { role: 'unhide', label: 'Mostrar tudo' },
+      { role: 'hide', label: Tx('Ocultar o SatirIRC') },
+      { role: 'hideOthers', label: Tx('Ocultar os outros') },
+      { role: 'unhide', label: Tx('Mostrar tudo') },
       { type: 'separator' },
-      { role: 'quit', label: 'Sair do SatirIRC' },
+      { role: 'quit', label: Tx('Sair do SatirIRC') },
     ] },
-    { label: 'Editar', submenu: [
-      { role: 'undo', label: 'Desfazer' },
-      { role: 'redo', label: 'Refazer' },
+    { label: Tx('Editar'), submenu: [
+      { role: 'undo', label: Tx('Desfazer') },
+      { role: 'redo', label: Tx('Refazer') },
       { type: 'separator' },
-      { role: 'cut', label: 'Recortar' },
-      { role: 'copy', label: 'Copiar' },
-      { role: 'paste', label: 'Colar' },
-      { role: 'selectAll', label: 'Selecionar tudo' },
+      { role: 'cut', label: Tx('Recortar') },
+      { role: 'copy', label: Tx('Copiar') },
+      { role: 'paste', label: Tx('Colar') },
+      { role: 'selectAll', label: Tx('Selecionar tudo') },
     ] },
-    { label: 'Janela', submenu: [
-      { role: 'minimize', label: 'Minimizar' },
-      { role: 'zoom', label: 'Zoom' },
-      { role: 'togglefullscreen', label: 'Tela cheia' },
+    { label: Tx('Janela'), submenu: [
+      { role: 'minimize', label: Tx('Minimizar') },
+      { role: 'zoom', label: Tx('Zoom') },
+      { role: 'togglefullscreen', label: Tx('Tela cheia') },
     ] },
   ]));
 }
@@ -209,7 +252,7 @@ function montarMenuDoMac() {
 app.whenReady().then(() => {
   if (NO_MAC) {
     montarMenuDoMac();
-    app.setAboutPanelOptions({ applicationName: 'SatirIRC', applicationVersion: VERSAO, copyright: 'satirismo.org. Sem vírus, por enquanto.' });
+    app.setAboutPanelOptions({ applicationName: 'SatirIRC', applicationVersion: VERSAO, copyright: Tx('satirismo.org. Sem vírus, por enquanto.') });
   }
   criarJanela();
   criarBandeja();
@@ -274,7 +317,7 @@ ipcMain.handle('irc:conectar', (_e, id, pedido = {}) => {
   s.on('close', () => {
     if (sockets.get(id) !== s) return;
     sockets.delete(id);
-    mandarPraPagina('irc:estado', { id, estado: 'desconectado', motivo: 'o servidor fechou a conexão' });
+    mandarPraPagina('irc:estado', { id, estado: 'desconectado', motivo: Tx('o servidor fechou a conexão') });
   });
   return { host, porta };
 });
@@ -285,16 +328,16 @@ ipcMain.on('irc:enviar', (_e, id, linha) => {
   s.write(linha.replace(/[\r\n]+/g, ' ').slice(0, 4000) + '\r\n');
 });
 
-ipcMain.on('irc:desconectar', (_e, id) => fecharSocket(String(id), 'você saiu'));
+ipcMain.on('irc:desconectar', (_e, id) => fecharSocket(String(id), Tx('você saiu')));
 
 function traduzirErro(e) {
-  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ALTNAME/.test(e.code || '')) return 'o certificado de segurança do servidor não confere';
+  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ALTNAME/.test(e.code || '')) return Tx('o certificado de segurança do servidor não confere');
   const mapa = {
-    ENOTFOUND: 'não achei o servidor (sem internet?)',
-    ECONNREFUSED: 'o servidor recusou a conexão',
-    ECONNRESET: 'a conexão caiu',
-    ETIMEDOUT: 'o servidor não respondeu',
-    ENETUNREACH: 'sem rede',
+    ENOTFOUND: Tx('não achei o servidor (sem internet?)'),
+    ECONNREFUSED: Tx('o servidor recusou a conexão'),
+    ECONNRESET: Tx('a conexão caiu'),
+    ETIMEDOUT: Tx('o servidor não respondeu'),
+    ENETUNREACH: Tx('sem rede'),
   };
   return mapa[e.code] || e.message || String(e);
 }
@@ -367,9 +410,9 @@ function tipoDaImagem(b) {
 }
 ipcMain.handle('fundo:guardar', (_e, bytes) => {
   const buf = Buffer.from(bytes);
-  if (buf.length > 8 * 1024 * 1024) return { erro: 'Imagem grande demais (máximo 8 MB).' };
+  if (buf.length > 8 * 1024 * 1024) return { erro: Tx('Imagem grande demais (máximo 8 MB).') };
   const tipo = tipoDaImagem(buf);
-  if (!tipo) return { erro: 'Isso não parece imagem. Use PNG, JPG, GIF ou WEBP.' };
+  if (!tipo) return { erro: Tx('Isso não parece imagem. Use PNG, JPG, GIF ou WEBP.') };
   fs.mkdirSync(path.dirname(arquivoFundo()), { recursive: true });
   fs.writeFileSync(arquivoFundo(), buf);
   return { url: `data:${tipo};base64,${buf.toString('base64')}` };
@@ -384,9 +427,9 @@ ipcMain.handle('fundo:ler', () => {
 
 ipcMain.handle('sons:guardar', (_e, nome, bytes) => {
   const n = nomeDeSom(nome);
-  if (!n) return { erro: 'Formato não suportado. Use mp3, wav, ogg, m4a, opus ou flac.' };
+  if (!n) return { erro: Tx('Formato não suportado. Use mp3, wav, ogg, m4a, opus ou flac.') };
   const buf = Buffer.from(bytes);
-  if (buf.length > 5 * 1024 * 1024) return { erro: 'Arquivo grande demais (máximo 5 MB). É bipe, não álbum.' };
+  if (buf.length > 5 * 1024 * 1024) return { erro: Tx('Arquivo grande demais (máximo 5 MB). É bipe, não álbum.') };
   fs.mkdirSync(pastaSons(), { recursive: true });
   fs.writeFileSync(path.join(pastaSons(), n), buf);
   return { nome: n };
@@ -462,14 +505,14 @@ function nomeLivre(pasta, nome) {
 }
 ipcMain.handle('p2p:abrir', (_e, nome, tamanho) => {
   const max = Number(tamanho);
-  if (!Number.isSafeInteger(max) || max <= 0) throw new Error('tamanho inválido');
-  if (recebendo.size >= 8) throw new Error('já tem 8 arquivos chegando ao mesmo tempo');
+  if (!Number.isSafeInteger(max) || max <= 0) throw new Error(Tx('tamanho inválido'));
+  if (recebendo.size >= 8) throw new Error(Tx('já tem 8 arquivos chegando ao mesmo tempo'));
   const pasta = pastaRecebidos();
   fs.mkdirSync(pasta, { recursive: true });
   // Não deixa ninguém lotar o seu disco: sobra pelo menos 1 GB livre depois do arquivo.
   let livre = Infinity;
   try { const s = fs.statfsSync(pasta); livre = s.bavail * s.bsize; } catch { /* sem como saber: deixa */ }
-  if (livre - max < 1024 ** 3) throw new Error(`não cabe no disco (${(max / 1024 ** 3).toFixed(1)} GB, e precisa sobrar 1 GB livre)`);
+  if (livre - max < 1024 ** 3) throw new Error(Tx`não cabe no disco (${(max / 1024 ** 3).toFixed(1)} GB, e precisa sobrar 1 GB livre)`);
   const final = nomeLivre(pasta, nome);
   const parcial = final + '.parcial';
   const h = proximoH++;
@@ -485,10 +528,10 @@ ipcMain.on('p2p:escrever', (_e, h, bytes) => {
 });
 ipcMain.handle('p2p:fechar', (_e, h) => {
   const r = recebendo.get(h);
-  if (!r) throw new Error('transferência desconhecida');
+  if (!r) throw new Error(Tx('transferência desconhecida'));
   recebendo.delete(h);
   fs.closeSync(r.fd);
-  if (r.erro || r.bytes !== r.max) { try { fs.unlinkSync(r.parcial); } catch {} throw new Error('arquivo incompleto'); }
+  if (r.erro || r.bytes !== r.max) { try { fs.unlinkSync(r.parcial); } catch {} throw new Error(Tx('arquivo incompleto')); }
   fs.renameSync(r.parcial, r.final);
   // "Veio da internet": o Windows avisa antes de abrir programa (SmartScreen), igual faz com download do navegador.
   if (process.platform === 'win32') try { fs.writeFileSync(r.final + ':Zone.Identifier', '[ZoneTransfer]\r\nZoneId=3\r\n'); } catch { /* disco que não é NTFS */ }
@@ -543,7 +586,7 @@ function escondidosEm(pasta) {
   const c = escondidosCache.get(pasta);
   if (c && Date.now() - c.quando < 30000) return c.nomes;
   const r = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/u', '/c', 'dir /a:h /b & dir /a:s /b'], { cwd: pasta, windowsHide: true, timeout: 10000 });
-  if (r.error || r.status === null) throw new Error('não consegui conferir os arquivos ocultos');
+  if (r.error || r.status === null) throw new Error(Tx('não consegui conferir os arquivos ocultos'));
   const nomes = new Set(r.stdout.toString('utf16le').split(/\r?\n/).map((x) => x.trim().toLowerCase()).filter(Boolean));
   if (escondidosCache.size > 300) escondidosCache.clear();
   escondidosCache.set(pasta, { quando: Date.now(), nomes });
@@ -553,23 +596,23 @@ function fservResolver(rel) {
   const raiz = fservRaiz();
   if (!raiz) throw new Error('desligada');
   const s = String(rel ?? '');
-  if (s.length > 1500) throw new Error('caminho inválido');
+  if (s.length > 1500) throw new Error(Tx('caminho inválido'));
   const pedacos = s.split('/').filter((x) => x !== '');
-  if (pedacos.length > FSERV_MAX_NIVEIS) throw new Error('caminho inválido');
+  if (pedacos.length > FSERV_MAX_NIVEIS) throw new Error(Tx('caminho inválido'));
   let atual = raiz;
   for (const n of pedacos) {
-    if (!pedacoValido(n) || escondidosEm(atual).has(n.toLowerCase())) throw new Error('caminho inválido');
+    if (!pedacoValido(n) || escondidosEm(atual).has(n.toLowerCase())) throw new Error(Tx('caminho inválido'));
     const prox = path.join(atual, n);
     let st;
-    try { st = fs.lstatSync(prox); } catch { throw new Error('não existe'); }
-    if (st.isSymbolicLink()) throw new Error('caminho inválido');   // symlink e junction
+    try { st = fs.lstatSync(prox); } catch { throw new Error(Tx('não existe')); }
+    if (st.isSymbolicLink()) throw new Error(Tx('caminho inválido'));   // symlink e junction
     atual = prox;
   }
   // Segunda parede: o caminho de verdade tem que ser exatamente o que montamos (pega nome
   // curto 8.3 tipo ARQUIV~1, atalho que escapou do lstat) e ficar dentro da pasta.
   let real;
-  try { real = fs.realpathSync.native(atual); } catch { throw new Error('não existe'); }
-  if (!mesmoCaminho(real, atual) || !dentroDe(raiz, real)) throw new Error('caminho inválido');
+  try { real = fs.realpathSync.native(atual); } catch { throw new Error(Tx('não existe')); }
+  if (!mesmoCaminho(real, atual) || !dentroDe(raiz, real)) throw new Error(Tx('caminho inválido'));
   return { raiz, alvo: real, pedacos };
 }
 
@@ -581,16 +624,16 @@ ipcMain.handle('fserv:estado', () => {
 ipcMain.handle('fserv:escolher', async () => {
   let escolhida = process.env.SATIRIRC_ROTEIRO && process.env.SATIRIRC_TESTE_FSERV_PASTA;
   if (!escolhida) {
-    const r = await dialog.showOpenDialog(janela, { title: 'Pasta da FServ (os outros só vão poder ler)', properties: ['openDirectory'] });
+    const r = await dialog.showOpenDialog(janela, { title: Tx('Pasta da FServ (os outros só vão poder ler)'), properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths[0]) return { cancelou: true };
     escolhida = r.filePaths[0];
   }
   let real;
-  try { real = fs.realpathSync.native(escolhida); if (!fs.statSync(real).isDirectory()) throw 0; } catch { return { erro: 'Essa pasta não existe.' }; }
-  if (path.parse(real).root === real) return { erro: 'Um disco inteiro, não. Cria uma pasta só pro que você quer compartilhar.' };
+  try { real = fs.realpathSync.native(escolhida); if (!fs.statSync(real).isDirectory()) throw 0; } catch { return { erro: Tx('Essa pasta não existe.') }; }
+  if (path.parse(real).root === real) return { erro: Tx('Um disco inteiro, não. Cria uma pasta só pro que você quer compartilhar.') };
   const casa = app.getPath('home'), dados = app.getPath('userData');
-  if (mesmoCaminho(real, casa) || dentroDe(real, casa)) return { erro: 'Sua pasta de usuário inteira, não (tem Documentos, Área de Trabalho, tudo). Cria uma pasta só pro que você quer compartilhar.' };
-  if (dentroDe(real, dados) || dentroDe(dados, real)) return { erro: 'Essa pasta tem os dados do SatirIRC (senha cifrada, conversas). Escolhe outra.' };
+  if (mesmoCaminho(real, casa) || dentroDe(real, casa)) return { erro: Tx('Sua pasta de usuário inteira, não (tem Documentos, Área de Trabalho, tudo). Cria uma pasta só pro que você quer compartilhar.') };
+  if (dentroDe(real, dados) || dentroDe(dados, real)) return { erro: Tx('Essa pasta tem os dados do SatirIRC (senha cifrada, conversas). Escolhe outra.') };
   const cfg = lerConfig();
   cfg.fservPasta = real;
   salvarConfig(cfg);
@@ -605,7 +648,7 @@ ipcMain.handle('fserv:desligar', () => {
 });
 ipcMain.handle('fserv:listar', (_e, rel, maxBytes) => {
   const { alvo, pedacos } = fservResolver(rel);
-  if (!fs.statSync(alvo).isDirectory()) throw new Error('não é pasta');
+  if (!fs.statSync(alvo).isDirectory()) throw new Error(Tx('não é pasta'));
   const esc = escondidosEm(alvo);
   const max = Number(maxBytes) > 0 ? Number(maxBytes) : Infinity;
   const itens = [];
@@ -626,18 +669,18 @@ ipcMain.handle('fserv:listar', (_e, rel, maxBytes) => {
 });
 ipcMain.handle('fserv:abrir', (_e, rel, maxBytes) => {
   const { alvo, pedacos } = fservResolver(rel);
-  if (!pedacos.length) throw new Error('não é arquivo');
+  if (!pedacos.length) throw new Error(Tx('não é arquivo'));
   const st = fs.statSync(alvo);
-  if (!st.isFile() || st.size <= 0) throw new Error('não é arquivo');
-  if (Number(maxBytes) > 0 && st.size > Number(maxBytes)) throw new Error('grande demais');
-  if (fservLendo.size >= 16) throw new Error('arquivos demais abertos');
+  if (!st.isFile() || st.size <= 0) throw new Error(Tx('não é arquivo'));
+  if (Number(maxBytes) > 0 && st.size > Number(maxBytes)) throw new Error(Tx('grande demais'));
+  if (fservLendo.size >= 16) throw new Error(Tx('arquivos demais abertos'));
   const h = proximoL++;
   fservLendo.set(h, { fd: fs.openSync(alvo, 'r'), tamanho: st.size });
   return { h, nome: path.basename(alvo), tamanho: st.size };
 });
 ipcMain.handle('fserv:ler', (_e, h, pos, n) => {
   const l = fservLendo.get(h);
-  if (!l) throw new Error('arquivo fechado');
+  if (!l) throw new Error(Tx('arquivo fechado'));
   pos = Number(pos); n = Math.min(Number(n), 1024 * 1024, l.tamanho - pos);
   if (!Number.isSafeInteger(pos) || pos < 0 || !(n > 0)) return new Uint8Array(0);
   const buf = Buffer.alloc(n);
@@ -660,8 +703,8 @@ const ehLinkDeArquivo = (url) => typeof url === 'string' && url.startsWith(ARQUI
 ipcMain.handle('arquivos:enviar', async (_e, nome, bytes, token) => {
   try {
     const buf = Buffer.from(bytes || []);
-    if (!buf.length) return { erro: 'arquivo vazio' };
-    if (buf.length > MAX_ENVIO) return { erro: 'grande demais (máximo 5 MB)' };
+    if (!buf.length) return { erro: Tx('arquivo vazio') };
+    if (buf.length > MAX_ENVIO) return { erro: Tx('grande demais (máximo 5 MB)') };
     const r = await fetch(`${ARQUIVOS}/arq/enviar?nome=${encodeURIComponent(String(nome || 'arquivo'))}`, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + String(token || ''), 'Content-Type': 'application/octet-stream' },
@@ -670,10 +713,10 @@ ipcMain.handle('arquivos:enviar', async (_e, nome, bytes, token) => {
     });
     let j = {};
     try { j = await r.json(); } catch { /* resposta sem JSON */ }
-    if (!r.ok) return { erro: j.erro || `o servidor de arquivos respondeu ${r.status}` };
+    if (!r.ok) return { erro: j.erro || Tx`o servidor de arquivos respondeu ${r.status}` };
     return j;
   } catch (e) {
-    return { erro: e.name === 'TimeoutError' ? 'demorou demais (internet lenta?)' : 'não consegui falar com o servidor de arquivos' };
+    return { erro: e.name === 'TimeoutError' ? Tx('demorou demais (internet lenta?)') : Tx('não consegui falar com o servidor de arquivos') };
   }
 });
 
@@ -688,7 +731,7 @@ ipcMain.handle('feedback:print', async () => {
 ipcMain.handle('feedback:enviar', async (_e, d) => {
   try {
     const anexos = (Array.isArray(d && d.anexos) ? d.anexos : []).slice(0, 3).map((a) => ({ nome: String(a.nome || 'anexo').slice(0, 80), dados: Buffer.from(a.bytes || []) }));
-    if (anexos.reduce((s, a) => s + a.dados.length, 0) > 10 * 1024 * 1024) return { erro: 'os arquivos juntos passam de 10 MB' };
+    if (anexos.reduce((s, a) => s + a.dados.length, 0) > 10 * 1024 * 1024) return { erro: Tx('os arquivos juntos passam de 10 MB') };
     const corpo = JSON.stringify({
       nick: String(d.nick || '').slice(0, 40), tipo: String(d.tipo || 'outro'), texto: String(d.texto || '').slice(0, 4000),
       token: d.token ? String(d.token) : '', versao: VERSAO, so: `${process.platform === 'darwin' ? 'Mac' : process.platform === 'win32' ? 'Windows' : process.platform} ${require('os').release()}`,
@@ -702,10 +745,10 @@ ipcMain.handle('feedback:enviar', async (_e, d) => {
     });
     let j = {};
     try { j = await r.json(); } catch { /* sem JSON */ }
-    if (!r.ok) return { erro: j.erro || `o site respondeu ${r.status}` };
+    if (!r.ok) return { erro: j.erro || Tx`o site respondeu ${r.status}` };
     return j;
   } catch (e) {
-    return { erro: e.name === 'TimeoutError' ? 'demorou demais (internet lenta?)' : 'não consegui falar com o satirismo.org' };
+    return { erro: e.name === 'TimeoutError' ? Tx('demorou demais (internet lenta?)') : Tx('não consegui falar com o satirismo.org') };
   }
 });
 
@@ -723,14 +766,14 @@ ipcMain.handle('e2k:aberto', async () => {
 
 // Baixa um arquivo de áudio do satirismo.org/arq (pra ouvir aqui ou guardar em Meus sons).
 async function baixarArquivo(url, max) {
-  if (!ehLinkDeArquivo(url)) return { erro: 'esse link não é do satirismo.org/arq' };
+  if (!ehLinkDeArquivo(url)) return { erro: Tx('esse link não é do satirismo.org/arq') };
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
-    if (!r.ok) return { erro: r.status === 404 ? 'esse arquivo não existe mais (expirou?)' : `erro ${r.status}` };
+    if (!r.ok) return { erro: r.status === 404 ? Tx('esse arquivo não existe mais (expirou?)') : Tx`erro ${r.status}` };
     const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > max) return { erro: `grande demais (máximo ${Math.round(max / 1048576)} MB)` };
+    if (buf.length > max) return { erro: Tx`grande demais (máximo ${Math.round(max / 1048576)} MB)` };
     return { buf, nome: decodeURIComponent(url.split('/').pop()) };
-  } catch { return { erro: 'não consegui baixar' }; }
+  } catch { return { erro: Tx('não consegui baixar') }; }
 }
 ipcMain.handle('arquivos:ouvir', async (_e, url) => {
   const r = await baixarArquivo(url, MAX_ENVIO);
@@ -740,7 +783,7 @@ ipcMain.handle('arquivos:guardar-som', async (_e, url) => {
   const r = await baixarArquivo(url, 5 * 1024 * 1024);
   if (r.erro) return r;
   const n = nomeDeSom(r.nome);
-  if (!n) return { erro: 'não é um formato de som (mp3, wav, ogg, m4a, opus, flac)' };
+  if (!n) return { erro: Tx('não é um formato de som (mp3, wav, ogg, m4a, opus, flac)') };
   fs.mkdirSync(pastaSons(), { recursive: true });
   fs.writeFileSync(path.join(pastaSons(), n), r.buf);
   return { nome: n };

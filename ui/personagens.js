@@ -763,6 +763,18 @@
   // ---------------------------------------------------------------- sem repetir
 
   // Cada personagem tem uma sacola embaralhada; só repete quando a sacola esvazia.
+  // Em inglês (ui/personagens.en.js): série com subtítulo, Hipster recriado, geradores e bordões
+  // recriados. As falas escolhidas passam pela VERSOES (reescrita) ou LEGENDAS (legenda) na hora de falar.
+  const EN = global.SatirIdioma && global.SatirIdioma.ingles ? global.SatirPersonagensEN : null;
+  if (EN) {
+    for (const p of PERSONAGENS) {
+      if (EN.SERIES[p.id]) p.serie = EN.SERIES[p.id];
+      if (EN.SUBSTITUIR[p.id]) p.frases = EN.SUBSTITUIR[p.id];
+      if (EN.GERAR[p.id]) p.gerar = EN.GERAR[p.id];
+      if (EN.FIM[p.id]) p.fim = EN.FIM[p.id];
+    }
+  }
+
   const sacolas = new Map();
   function tirarDaSacola(chave, lista) {
     let sac = sacolas.get(chave);
@@ -806,7 +818,7 @@
     for (const f of colecao) {
       if (daCasa(f.autor)) continue;
       const k = chaveAutor(f.autor);
-      if (!extras.has(k)) extras.set(k, { id: 'meu:' + k, nome: f.autor.trim(), serie: 'Coleção pessoal', meu: true, frases: [] });
+      if (!extras.has(k)) extras.set(k, { id: 'meu:' + k, nome: f.autor.trim(), serie: EN ? 'Personal collection' : 'Coleção pessoal', meu: true, frases: [] });
       extras.get(k).frases.push(f.frase);
     }
     const lista = PERSONAGENS.map((p) => {
@@ -830,10 +842,20 @@
     let r = usarGerador ? gerarSemRepetir(p) : tirarDaSacola(p.id, p.frases);
     // Fala com assinatura própria (ex.: os poemas do Paçé saem como "Pazé em Poesia").
     let assina = p.nome;
-    if (r && typeof r === 'object') { assina = r.assina || assina; r = r.t; }
-    else if (p.fim && Math.random() < (p.chanceFim ?? 0.3)) r += ' ' + p.fim();
+    const assinada = !!(r && typeof r === 'object');
+    if (assinada) { assina = r.assina || assina; r = r.t; }
+    // Em inglês: fala nova vira a versão; fala do canal ganha legenda (em cinza, colada ou na linha de baixo).
+    let legenda = null;
+    if (EN && typeof r === 'string') {
+      if (typeof EN.VERSOES[r] === 'string') r = EN.VERSOES[r];
+      else if (typeof EN.LEGENDAS[r] === 'string') legenda = EN.LEGENDAS[r];
+    }
+    if (!assinada && p.fim && Math.random() < (p.chanceFim ?? 0.3)) r += ' ' + p.fim();
     if (p.acao) return [`\x0314\x1D* ${r}\x0F`];
-    return [`\x0314«\x0F ${r} \x0314» — ${assina}\x0F`];
+    const linha = `\x0314«\x0F ${r} \x0314» — ${assina}\x0F`;
+    if (!legenda) return [linha];
+    const sub = `\x0314[sub: ${legenda}]\x0F`;
+    return linha.length + sub.length < 380 ? [`${linha} ${sub}`] : [linha, `\x0314   ↳ \x0F${sub}`];
   }
 
   global.SatirPersonagens = { PERSONAGENS, falar, todos, achar, quantas, definirColecao, daCasa };

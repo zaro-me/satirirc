@@ -233,7 +233,7 @@ rodar(async () => {
   verificar(fora('instalacao').includes('https://satirismo.org') && /instalação digital artística/.test(secao('instalacao').textContent), 'página da instalação manda pro satirismo.org');
   verificar(fora('prefacio').includes('https://x.com/zaro') && [...secao('prefacio').querySelectorAll('.link-manual')].some((x) => x.dataset.secao === 'satirismo'), 'prefácio: Zaro linka o @zaro e o Satirismo linka a página do canal');
   const sat = secao('satirismo').textContent;
-  verificar(['Zaro', 'João Carvalho', 'Mordente', 'Gabriel Sousa Spada', 'Rodrigo Magal', 'Gordão Sedução', 'Leo Gael', 'Koala', 'Hell', 'Igor', 'Sassões'].every((n) => sat.includes(n)) && /bom leite/.test(sat) && /nova guarda/.test(sat) && /fragmentado/.test(sat), 'página do Satirismo com fundadores, velha-guarda, Sassões e o leite');
+  verificar(['Zaro', 'João Carvalho', 'Mordente', 'Pazé', 'Rodrigo Magal', 'Gordão Sedução', 'Leo Gael', 'Koala', 'Hell', 'Igor', 'Sassões'].every((n) => sat.includes(n)) && /bom leite/.test(sat) && /nova guarda/.test(sat) && /fragmentado/.test(sat), 'página do Satirismo com fundadores, velha-guarda, Sassões e o leite');
   verificar(fora('satirismo').includes('https://youtube.com/satirismo') && fora('creditos')[1] === 'https://youtube.com/satirismo', 'canal no YouTube linkado (2º nos créditos)');
   verificar(/MaddoGaranto/.test(secao('creditos').textContent) && /Evandrinho_Sataneiro/.test(secao('creditos').textContent), 'créditos com o MaddoGaranto (OPS) e o Evandrinho_Sataneiro');
   await T.foto('9e-manual-instalacao');

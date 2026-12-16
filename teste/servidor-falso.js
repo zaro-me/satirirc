@@ -32,6 +32,7 @@ function canal(nome) {
 }
 canal('#SATIRISMO.ORG').topico = 'Bem-vindes ao \x02SATIRISMO.ORG\x02. Regras: não tem. Links: https://satirismo.org';
 canal('#zoeira').topico = 'Aqui pode tudo, menos ser chato';
+canal('#satirismo-en').topico = 'Welcome to \x02#satirismo-en\x02, the English-speaking corner of SATIRISMO.ORG';
 canal('#musica').topico = 'Mande seu /np e seja julgado';
 
 // #historia e #historia2: canais com conversa de antes (pro roteiro-historico).
@@ -49,6 +50,7 @@ for (const nome of ['#historia', '#historia2']) {
 const bot = { nick: 'Satirzinho', user: 'bot', host: 'satirismo.org', conta: 'Satirzinho', away: '', caps: new Set(), enviar() {}, falso: true };
 canal('#SATIRISMO.ORG').membros.set(min(bot.nick), { cli: bot, prefixo: '@' });
 canal('#zoeira').membros.set(min(bot.nick), { cli: bot, prefixo: '@' });
+canal('#satirismo-en').membros.set(min(bot.nick), { cli: bot, prefixo: '@' });
 
 function prefixoDe(c) { return `${c.nick}!${c.user}@${c.host}`; }
 function agora() { return new Date().toISOString(); }
@@ -113,7 +115,7 @@ net.createServer((sock) => {
     cli.nick = nick;
     cli.registrado = true;
     num('001', `:Welcome to the FALSO IRC Network ${nick}`);
-    num('005', 'CASEMAPPING=ascii CHANMODES=Ibe,k,fl,CEMRUimnstu CHANTYPES=# NETWORK=FALSO NICKLEN=32 PREFIX=(qaohv)~&@%+ :are supported by this server');
+    num('005', 'CASEMAPPING=ascii CHANMODES=Ibe,k,fl,CEMRUimnstu CHANTYPES=# NETWORK=FALSO NICKLEN=32 PREFIX=(qaohv)~&@%+ LANGUAGE=2,en,pt-BR :are supported by this server');
     num('375', ':- MOTD');
     num('372', ':- Servidor FALSO de teste do SatirIRC');
     num('372', ':- Nada aqui é verdade, igual o noticiário');
@@ -208,6 +210,8 @@ net.createServer((sock) => {
         break;
       }
       case 'PONG': break;
+      // LANGUAGE do Ergo: o app em inglês manda LANGUAGE en; daí os serviços respondem em inglês.
+      case 'LANGUAGE': cli.idioma = min(params[0] || ''); (cli.langs = cli.langs || []).push(cli.idioma); num('687', cli.idioma, ':Language preferences have been set'); break;
       case 'EXTJWT': {
         // Igual o Ergo: token picado em pedaços de 200 com "*" no meio, pra testar a emenda.
         const tok = jwt(cli);
@@ -250,7 +254,10 @@ net.createServer((sock) => {
           if (bs) setTimeout(() => paraCanal(c, `@+satirismo.org/som=${bs[2]} :${prefixoDe(bot)} PRIVMSG ${c.nome} :\x01SOUND ${bs[1]}\x01`), 300);
           if (/!ajuda/.test(texto)) botFala(c, 'Ajuda? Aqui? Hahaha.');
         } else if (min(alvo) === 'nickserv') {
-          cli.enviar(`:NickServ!NickServ@services.falso NOTICE ${cli.nick} :Comando recebido: ${texto.split(' ')[0]}`);
+          cli.enviar(`:NickServ!NickServ@services.falso NOTICE ${cli.nick} :${cli.idioma === 'en' ? 'Command received' : 'Comando recebido'}: ${texto.split(' ')[0]}`);
+        } else if (min(alvo) === 'chanserv') {
+          (cli.chanserv = cli.chanserv || []).push(texto);
+          cli.enviar(`:ChanServ!ChanServ@services.falso NOTICE ${cli.nick} :${cli.idioma === 'en' ? 'Command received' : 'Comando recebido'}: ${texto}`);
         } else if (min(alvo) === min(bot.nick)) {
           setTimeout(() => cli.enviar(`:${prefixoDe(bot)} PRIVMSG ${cli.nick} :Não respondo PV. Sou bot, não terapeuta.`), 400);
         } else {

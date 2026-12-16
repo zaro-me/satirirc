@@ -16,13 +16,14 @@
 'use strict';
 
 (function (global) {
+  const Tx = (typeof window !== 'undefined' && window.Tx) || ((s, ...v) => (Array.isArray(s) && s.raw ? s.reduce((a, x, i) => a + x + (i < v.length ? v[i] : ''), '') : s));
   const NOME_OK = /^[\p{L}\p{N}_-]{1,32}$/u;
 
   // Alias com nome de tecla, igual o mIRC: F2, sF2 (Shift), cF2 (Ctrl), aF2 (Alt).
   function teclaDoAlias(nome) {
     const m = /^([sca]?)f([1-9]|1[0-2])$/i.exec(nome);
     if (!m) return null;
-    const mod = { s: 'Shift+', c: 'Ctrl+', a: 'Alt+', '': '' }[m[1].toLowerCase()];
+    const mod = { s: Tx('Shift+'), c: Tx('Ctrl+'), a: Tx('Alt+'), '': '' }[m[1].toLowerCase()];
     return mod + 'F' + m[2];
   }
 
@@ -38,7 +39,7 @@
       const s = L[i].trim();
       if (!s || s.startsWith(';')) continue;
       const linha = i + 1;
-      if (s === '}') { erros.push({ linha, msg: 'Tem um } sobrando aqui.' }); continue; }
+      if (s === '}') { erros.push({ linha, msg: Tx('Tem um } sobrando aqui.') }); continue; }
       const m = /^\/?([^\s{]+)\s*([\s\S]*)$/.exec(s);
       const nome = m[1];
       let corpo = m[2].trim();
@@ -57,21 +58,21 @@
             if (t.endsWith(' }')) { t = t.slice(0, -2).trim(); comandos.push(...separar(t)); fechou = true; break; }
             comandos.push(...separar(t));
           }
-          if (!fechou) erros.push({ linha, msg: `O { do /${nome} não fechou. Falta uma linha só com }.` });
+          if (!fechou) erros.push({ linha, msg: Tx`O { do /${nome} não fechou. Falta uma linha só com }.` });
         }
       } else {
         comandos.push(...separar(corpo));
       }
-      if (!NOME_OK.test(nome)) { erros.push({ linha, msg: `"${nome}" não serve de nome: só letras, números, - e _ (até 32).` }); continue; }
+      if (!NOME_OK.test(nome)) { erros.push({ linha, msg: Tx`"${nome}" não serve de nome: só letras, números, - e _ (até 32).` }); continue; }
       const chave = nome.toLowerCase();
-      if (!comandos.length) { erros.push({ linha, msg: `/${nome} está vazio: escreva o que ele faz do lado.` }); continue; }
-      if (aliases.has(chave)) { erros.push({ linha, msg: `/${nome} já existe na linha ${aliases.get(chave).linha}; vale o primeiro.` }); continue; }
+      if (!comandos.length) { erros.push({ linha, msg: Tx`/${nome} está vazio: escreva o que ele faz do lado.` }); continue; }
+      if (aliases.has(chave)) { erros.push({ linha, msg: Tx`/${nome} já existe na linha ${aliases.get(chave).linha}; vale o primeiro.` }); continue; }
       aliases.set(chave, { nome, comandos, linha, tecla: teclaDoAlias(nome) });
     }
     return { aliases, erros };
   }
 
-  class Faltou extends Error { constructor(n) { super('faltou o parâmetro ' + n); this.faltou = n; } }
+  class Faltou extends Error { constructor(n) { super(Tx('faltou o parâmetro ') + n); this.faltou = n; } }
   class Cancelou extends Error { constructor() { super('cancelado'); this.cancelou = true; } }
 
   // Troca as variáveis de uma linha. ctx: { params: [], me, chan, active, network, server, nick,
