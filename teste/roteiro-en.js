@@ -91,7 +91,7 @@ rodar(async () => {
   verificar(/\[sub: /.test(tz), 'Tio Zaro sai legendado: ' + tz.replace(/[\x00-\x1f]/g, '').slice(0, 90));
   const sz = P.falar('satirzinho').join(' ');
   verificar(!/\[sub: /.test(sz) && /[A-Z]{4}/.test(sz), 'Satirzinho sai reescrito em inglês: ' + sz.replace(/[\x00-\x1f]/g, '').slice(0, 90));
-  const hp = P.falar('hipster').join(' ');
+  const hp = Array.from({ length: 15 }, () => P.falar('hipster').join(' ')).join(' '); // uma frase só pode sair sem signo nem "you"
   verificar(/(Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)|\byou\b/i.test(hp), 'horóscopo do Hipster em inglês');
 
   // Manual

@@ -43,10 +43,20 @@ rodar(async () => {
   const status = [...S.janelas.values()].find((j) => S.buffers.get(j.chave).tipo === 'status');
   S.minimizar(status.chave);
   await dormir(300);
+  const naAba = [...document.querySelectorAll('#abas .aba')].filter((a) => a.title.startsWith(S.buffers.get(status.chave).nome));
+  verificar(naAba.length === 1 && naAba[0].offsetHeight > 0 && document.querySelector('#minimizadas').offsetHeight === 0, 'com as abas à vista, a minimizada aparece só em cima, sem repetir embaixo');
+  await T.foto('p6a-minimizada-so-na-aba');
+  naAba[0].click();
+  await dormir(200);
+  verificar(!S.janelas.get(status.chave).sec.hidden, 'clicar na aba restaura a minimizada');
+  S.minimizar(status.chave);
+  document.body.classList.add('sem-abas');
+  await dormir(300);
   const faixa = document.querySelector('#minimizadas').getBoundingClientRect();
   const cobertas = [...document.querySelectorAll('.janela-mdi:not([hidden]) .entrada')].filter((e) => e.getBoundingClientRect().bottom > faixa.top + 1);
-  verificar(faixa.height > 0 && cobertas.length === 0, 'minimizada fica numa faixa própria, sem cobrir a caixa de texto');
+  verificar(faixa.height > 0 && cobertas.length === 0, 'sem as abas, a minimizada fica numa faixa própria, sem cobrir a caixa de texto');
   await T.foto('p6-minimizada');
+  document.body.classList.remove('sem-abas');
 
   // Sobre, pelo menu Ajuda
   [...document.querySelectorAll('#menus .rotulo-menu')].find((b) => /Ajuda/.test(b.textContent)).click();

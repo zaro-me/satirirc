@@ -100,7 +100,7 @@ rodar(async () => {
     const saidas = [];
     const parar = r().irc.on('bruto', (x) => { if (x.saida) saidas.push(x.linha); });
     S.processar('/som bom_dia_grupo');
-    const comLink = /^@\+satirismo\.org\/som=(http:\/\/127\.0\.0\.1:18099\/arq\/[a-z0-9]{12}\/bom%20dia%20grupo\.mp3) PRIVMSG #SATIRISMO\.ORG :\x01SOUND bom_dia_grupo\.mp3\x01$/;
+    const comLink = /^@\+satirismo\.org\/som=(http:\/\/127\.0\.0\.1:\d+\/arq\/[a-z0-9]{12}\/bom%20dia%20grupo\.mp3) PRIVMSG #SATIRISMO\.ORG :\x01SOUND bom_dia_grupo\.mp3\x01$/;
     await esperar(() => saidas.some((l) => comLink.test(l)), 8000, '/som com o link na tag')
       .catch((e) => { T.log('saiu: ' + JSON.stringify(saidas.slice(-5))); throw e; });
     parar();
@@ -196,7 +196,7 @@ rodar(async () => {
   const fulano = S.acharBuffer(r(), 'Fulano').chave;
   S.minimizar(fulano);
   await dormir(200);
-  verificar(document.querySelector('#minimizadas').innerText.includes('Fulano'), 'Fulano minimizado no pé da área');
+  verificar(S.janelas.get(fulano).sec.hidden && [...document.querySelectorAll('#abas .aba')].some((a) => a.textContent.includes('Fulano')), 'Fulano minimizado, só na aba de cima');
   S.abrir(fulano);
   await dormir(200);
   verificar(!S.janelas.get(fulano).sec.hidden, 'Fulano restaurado');

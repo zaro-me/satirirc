@@ -964,7 +964,8 @@
     abas.replaceChildren(...[...buffers.values()].map((b) => itemArrastavel(b, { tag: 'button', type: 'button', class: `aba ${classes(b)}`, title: `${b.nome} (${b.rede.def.nome})` },
       el('span', { class: 'icone', text: b.tipo === 'status' ? '🖥' : b.tipo === 'canal' ? '#' : '✉' }),
       el('span', { class: 'nome', text: b.tipo === 'status' ? b.rede.def.nome : b.nome.replace(/^#/, '') }))));
-    // Janelas minimizadas viram barrinhas no pé da área, igual no mIRC.
+    // Janelas minimizadas viram barrinhas no pé da área, igual no mIRC. O CSS só mostra a faixa
+    // com as abas escondidas: com elas, a minimizada já está lá em cima.
     const mins = [...janelas.values()].filter((j) => j.estado === 'min').sort((a, b) => a.ordem - b.ordem);
     $('#minimizadas').replaceChildren(...mins.map((j) => {
       const b = buffers.get(j.chave);

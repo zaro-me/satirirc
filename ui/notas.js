@@ -30,6 +30,7 @@ Saudações, usuário. O estagiário de novo. A 0.2.1 é **a internacional**: o 
 - O aviso de versão nova chega na sua língua.
 
 ### Consertos
+- Janela minimizada aparecia duas vezes, na aba de cima e numa barrinha embaixo. Agora é só em cima. A barrinha continua pra quem esconde as abas.
 - Ajustes nos textos não-técnicos da wiki. O estagiário não foi consultado.
 
 ### Quem fez esta versão acontecer

@@ -3,5 +3,6 @@
 - Manual em inglês (F1), com o Satirismo explicado pra quem nunca ouviu falar.
 - Central do canal agora se chama Configurações do canal, e ganhou a caixa do ChanServ: registrar o canal, pegar o @, informações, lista de acessos, @ e voz automáticos.
 - Comandos em inglês também (/roast, /rainbow, /dice, /coin, /char, /p2p, /nosound, /register...). Os em português continuam valendo.
+- Conserto: janela minimizada não aparece mais repetida, em cima e embaixo.
 - Ajustes nos textos não-técnicos da wiki.
 - Obrigado gbmetzner, hebe, berim, jaguatiricasilva, Evandrinho_Sataneiro e MaddoGaranto (que continua não sendo o Pazé).

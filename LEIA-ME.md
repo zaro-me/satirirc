@@ -55,7 +55,7 @@ Na primeira vez que roda o instalador baixado, o Windows mostra a tela azul do S
 - **Mover:** arraste pela barra de título. Com um modelo do Organizador ligado, solte em cima de outra janela pra **trocar as duas de lugar** sem bagunçar o arranjo. Segure **Shift** pra arrastar solta, igual no mIRC.
 - **Mudar o tamanho:** arraste pelo canto de baixo.
 - **Maximizar:** clique em □ ou dê dois cliques na barra.
-- **Minimizar:** clique em _. A janela vira uma barrinha no pé da área.
+- **Minimizar:** clique em _. A janela continua na aba de cima (clique nela pra restaurar). Com as abas escondidas (Exibir → Abas de janelas), vira uma barrinha no pé da área.
 - **Fechar:** clique em ×. A conversa continua na árvore.
 - **Abrir uma conversa:** clique nela na árvore ou nas abas, ou arraste para a área.
 - Conversa privada nova abre a janela sozinha, sem tirar o foco de quem está digitando.

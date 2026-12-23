@@ -213,6 +213,9 @@ body[data-modo="escuro"] #area-vazia { color: #666; }
 /* Faixa própria no pé da área: as minimizadas não cobrem a caixa de texto de ninguém. */
 #minimizadas { flex: none; display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; }
 #minimizadas:empty { display: none; }
+/* As abas de cima já mostram todas as janelas, minimizadas inclusive: a faixa só aparece pra
+   quem escondeu as abas (senão a mesma janela aparece em cima e embaixo). */
+body:not(.sem-abas) #minimizadas { display: none; }
 .minimizada {
   pointer-events: auto; display: flex; align-items: center; gap: 4px; width: 160px; height: 22px; padding: 0 4px;
   background: linear-gradient(90deg, var(--titulo-inativo-a), var(--titulo-inativo-b)); color: #d4d0c8; font-weight: bold;

@@ -24,6 +24,7 @@ Greetingz, user. Satirzinho here, unpaid junior dev intern, writing to you in En
 - The new-version notice arrives in your language.
 
 ### Fixes
+- Minimized windows showed up twice, in the tab at the top and in a little bar at the bottom. Now it is just the tab. The bar stays for people who hide the tabs.
 - Tweaks to the non-technical texts of the wiki. The intern was not consulted.
 
 ### Who made this version happen
