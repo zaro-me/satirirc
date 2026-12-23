@@ -916,7 +916,7 @@ O João e o Rafael já vinham da banda de "funk satânico" U.D.R., a pré-histó
 Ninguém faz um canal desses sozinho, nem a três. A velha-guarda:
 - **Pazé**: fundador honorário em espírito. Se estivesse em BH em 2011, teria sido o primeiro chamado. Cresceu junto com o Zaro, era da turma do mIRC desde criança e é o Pazé da Turma do Tiaguinho, ou seja, ele mesmo.
 - **Magal** (Rodrigo Magal): o do Magalzão Show, do Magal Crendo e do Bissexos, o Confuso.
-- **Gordão Sedução** (Maurício Ozório): câmera, editor e um dos que mais tempo ficaram. É o Peterson e praticamente todos os personagens gordos do canal.
+- **Gordão Sedução** (Maurício Ozório): é o Peterson. E, se você viu um vídeo do Satirismo em que ele não aparece, é bem provável que tenha visto o trabalho dele mesmo assim. O Maurício editou a grande maioria dos vídeos do canal. Também foi câmera e um olheiro incansável, sempre à procura de gente nova pra entrar na turma. Quando o canal estava pra fechar, foi um dos últimos a segurar a porta aberta. Lutou até o último momento, com unhas, dentes, suor, cerveja e muitos petiscos.
 - **Leo Gael**: direção e edição, do piloto do Suicídio Social ao Satirismo.doc.
 
 ### A nova guarda

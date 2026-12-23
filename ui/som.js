@@ -87,7 +87,7 @@
     filtro.Q.value = centro / largura;
     const g = c.createGain();
     g.gain.setValueAtTime(0, inicio);
-    g.gain.linearRampToValueAtTime(vol, inicio + 0.05);
+    g.gain.linearRampToValueAtTime(vol, inicio + Math.min(0.05, dur * 0.15));
     if (tremor) {
       const lfo = c.createOscillator();
       const lg = c.createGain();
@@ -97,7 +97,7 @@
       lfo.start(inicio);
       lfo.stop(inicio + dur);
     }
-    g.gain.setValueAtTime(vol, inicio + dur - 0.15);
+    g.gain.setValueAtTime(vol, inicio + dur - Math.min(0.15, dur * 0.7));
     g.gain.linearRampToValueAtTime(0, inicio + dur);
     fonte.connect(filtro).connect(g).connect(saida);
     fonte.start(inicio);
@@ -182,6 +182,13 @@
   }
   function esquecerMeu(nome) { const u = urlsMeus.get(nome); if (u) URL.revokeObjectURL(u); urlsMeus.delete(nome); }
 
+  function controleSintetico(c, saida) {
+    return { parar() {
+      saida.gain.setTargetAtTime(0, c.currentTime, 0.008);
+      setTimeout(() => saida.disconnect(), 55);
+    } };
+  }
+
   // Toca uma chave. Devolve um "controle" com parar(), ou null se não deu.
   async function tocar(chave, { maxMs = 0 } = {}) {
     try {
@@ -192,42 +199,68 @@
         saida.gain.value = 0.9;
         saida.connect(c.destination);
         modemSintetizado(c, saida);
-        return { parar: () => { try { saida.disconnect(); } catch {} } };
+        return controleSintetico(c, saida);
       }
       if (chave.startsWith('sint:')) {
         const b = BIPES[chave.slice(5)] || BIPES.classico;
         const c = contexto();
         const saida = c.createGain();
-        saida.gain.value = 1;
+        saida.gain.value = ({ gota: .53, plim: .65, campainha: .72, uhum: .7 })[chave.slice(5)] ?? 1;
         saida.connect(c.destination);
         b.tocar(c, saida, c.currentTime + 0.01);
-        return { parar: () => { try { saida.disconnect(); } catch {} } };
+        return controleSintetico(c, saida);
       }
       const url = await urlDe(chave);
       if (!url) return null;
       const a = new Audio(url);
       a.volume = 0.9;
       await a.play();
-      let timer = null;
-      if (maxMs) timer = setTimeout(() => a.pause(), maxMs);
-      return { parar: () => { clearTimeout(timer); a.pause(); }, audio: a };
+      let timer, parando = false;
+      function parar() {
+        clearTimeout(timer);
+        if (parando || a.paused || a.ended) return;
+        parando = true;
+        const inicial = a.volume;
+        let passo = 5;
+        const fade = setInterval(() => {
+          a.volume = inicial * (--passo / 5);
+          if (!passo) { clearInterval(fade); a.pause(); }
+        }, 10);
+      }
+      if (maxMs) timer = setTimeout(parar, Math.max(0, maxMs - 50));
+      a.addEventListener('ended', () => clearTimeout(timer), { once: true });
+      return { parar, audio: a };
     } catch { return null; }
   }
 
-  let tocandoModem = null;
+  let tocandoModem = null, discagem = 0;
   async function modem(chave = 'arq:modem') {
     pararModem();
-    tocandoModem = await tocar(chave || 'arq:modem', { maxMs: 40000 });
-    if (!tocandoModem && chave !== 'sint:modem') tocandoModem = await tocar('sint:modem');
+    const vez = discagem;
+    let som = await tocar(chave || 'arq:modem', { maxMs: 40000 });
+    if (!som && vez === discagem && chave !== 'sint:modem') som = await tocar('sint:modem');
+    if (vez !== discagem) som?.parar();
+    else tocandoModem = som;
   }
-  function pararModem() { if (tocandoModem) { tocandoModem.parar(); tocandoModem = null; } }
+  function pararModem() {
+    discagem++;
+    tocandoModem?.parar();
+    tocandoModem = null;
+  }
 
-  let ultimoBip = 0;
+  let ultimoBip = 0, bipEmCurso = false;
   async function bip(chave = 'sint:classico') {
-    if (Date.now() - ultimoBip < 250) return; // rajada de mensagens não vira metralhadora
+    if (bipEmCurso || Date.now() - ultimoBip < 350) return; // rajada de mensagens não vira metralhadora
     ultimoBip = Date.now();
-    const r = await tocar(chave || 'sint:classico', { maxMs: 6000 });
-    if (!r && chave !== 'sint:classico') await tocar('sint:classico');
+    bipEmCurso = true;
+    try {
+      const r = await tocar(chave || 'sint:classico', { maxMs: 6000 });
+      if (!r && chave !== 'sint:classico') await tocar('sint:classico');
+      if (r?.audio) {
+        const dur = r.audio.duration;
+        ultimoBip = Date.now() + Math.min(5650, Math.max(0, (Number.isFinite(dur) ? dur * 1000 : 700) - 350));
+      }
+    } finally { bipEmCurso = false; }
   }
 
   // Lista pronta pros <select> das opções.

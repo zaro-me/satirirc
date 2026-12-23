@@ -892,7 +892,7 @@ João and Rafael came from the "satanic funk" band U.D.R., the prehistory of the
 ### The old guard
 - **Pazé**: honorary founder in spirit. Grew up with Zaro, in the mIRC crowd since childhood, and is the Pazé of Turma do Tiaguinho, i.e. himself.
 - **Magal** (Rodrigo Magal): of Magalzão Show and Magal Crendo.
-- **Gordão Sedução** (Maurício Ozório): camera, editor and one of the longest-staying. He is Peterson and practically every fat character on the channel.
+- **Gordão Sedução** (Maurício Ozório): he played Peterson. Even if you watched a Satirismo video he never appeared in, chances are you saw his work. Maurício edited the vast majority of the channel’s videos. He also worked behind the camera and was a tireless talent scout, always looking for someone new to join the crew. When the channel was on the verge of closing, he was one of the last people holding the door open. He fought to the very end, tooth and nail, with sweat, beer and a whole lot of bar snacks.
 - **Leo Gael**: direction and editing, from the Suicídio Social pilot to Satirismo.doc.
 
 ### The new guard
