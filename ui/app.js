@@ -1602,11 +1602,11 @@
     irc.on('registro', (e) => { if (r.esperandoRegistro) r.esperandoRegistro(e); });
 
     irc.on('satigame', e => {
-      if (!velho(e.tempo)) jogosWeb()?.receber(e.de, e.texto);
+      if (!velho(e.tempo)) jogosRede(r)?.receber(e.de, e.texto);
     });
     irc.on('msg', (m) => {
       if (m.canal?.toLowerCase() === '#satigames' && !velho(m.tempo) && !irc.souEu(m.de))
-        jogosWeb()?.anuncio(m.de, m.texto);
+        jogosRede(r)?.anuncio(m.de, m.texto);
       if (m.doServidor && /wait .* before you can use \/LIST/i.test(m.texto)) {
         const s = /You have ([\d.]+)s left/i.exec(m.texto);
         esperaLista(r, s ? Math.ceil(Number(s[1])) : 60);
@@ -1671,7 +1671,7 @@
 
     irc.on('entrou', (e) => {
       if (irc.souEu(e.nick)) return;
-      if (e.canal.toLowerCase() === '#satigames') jogosWeb()?.entrou(e.nick);
+      if (e.canal.toLowerCase() === '#satigames') jogosRede(r)?.entrou(e.nick);
       const b = buffer(r, e.canal, 'canal');
       linha(b, { tipo: 'entrou', texto: Tx`${e.nick} entrou${r.def.ergo && !e.conta ? Tx(' (sem registro)') : ''}` });
       redesenhar(b);
@@ -4184,9 +4184,39 @@
   const jogosWeb = () => document.getElementById('satirirc-web') && parent !== window &&
     parent.S95?.janelas.get('satirirc')?.corpo.querySelector('iframe')?.contentWindow === window
       ? parent.S95.redeJogos : null;
+  const jogosRede = r => {
+    if (!P?.jogos) return jogosWeb();
+    if (r.id !== 'satirismo') return null;
+    return {
+      receber: (de, texto) => P.jogos.enviar(['receber',de,texto]),
+      anuncio: (de, texto) => { if (texto.startsWith('SatiGames • ')) P.jogos.enviar(['anuncio',de,texto]); },
+      entrou: de => P.jogos.enviar(['entrou',de]),
+    };
+  };
+  if (P?.jogos) {
+    let anterior;
+    const atualizar = () => {
+      const irc = redes.get('satirismo')?.irc;
+      const nome = irc?.registrado ? irc.nick : null;
+      if (anterior !== nome) P.jogos.enviar(['estado',anterior = nome]);
+    };
+    setInterval(atualizar,1000);
+    P.jogos.aoComando(([tipo,de,texto])=>{
+      atualizar();
+      const r = redes.get('satirismo');
+      if (!r?.irc.registrado) return;
+      const sala = salaJogos(r);
+      if (tipo === 'entrar') sala.entrar();
+      if (tipo === 'anuncio') sala.anunciar(texto);
+      if (tipo === 'receber') sala.privado(de,texto);
+    });
+  }
   if (document.getElementById('satirirc-web')) window.salaIRC = () => {
     const r = [...redes.values()].find(r => r.irc?.registrado);
     if (!r) return null;
+    return salaJogos(r);
+  };
+  function salaJogos(r) {
     const irc = r.irc, canal = '#satigames';
     return {
       nick: irc.nick,

@@ -256,6 +256,23 @@ app.whenReady().then(() => {
   }
   criarJanela();
   criarBandeja();
+  const jogos = require('./satigames')(dados => mandarPraPagina('jogos:comando',dados), async nick => {
+    if (!janela || janela.isDestroyed()) return false;
+    const escolha = await dialog.showMessageBox({
+      title:'SatirIRC • SatiGames', type:'question', buttons:['Permitir','Cancelar'], defaultId:1, cancelId:1,
+      message:'Usar ' + nick + ' no SatiGames?',
+      detail:'Só permita se acabou de escolher o programa no satirismo.org. O SatirIRC vai entrar no #satigames e combinar partidas com esse apelido.'
+    });
+    return escolha.response === 0;
+  });
+  ipcMain.on('jogos:evento',(e,dados)=>{
+    if (e.sender !== janela?.webContents || !Array.isArray(dados)) return;
+    if (dados[0]==='estado') jogos.estado(dados[1]);
+    else jogos.receber(dados);
+  });
+  janela.webContents.on('did-start-navigation',()=>jogos.estado(null));
+  janela.webContents.on('render-process-gone',()=>jogos.estado(null));
+  app.on('before-quit',()=>{jogos.estado(null); jogos.servidor.close();});
   atualizador.iniciar({ mandarPraPagina, sairDeVez });
 });
 app.on('activate', () => { if (!janela) criarJanela(); else janela.show(); });

@@ -13,6 +13,14 @@
   const N = [];
   const versao = (numero, data, texto) => N.push({ numero, data, texto });
 
+  versao('0.2.2', '2026-12-24', String.raw`
+### Um CPF, um nick
+O departamento de educação física constatou que o senhor já estava no IRC. No Online 1×1 do Chutambô ou do Chutebolas, escolha **Usar programa** e confirme aqui. O SatirIRC entra no #satigames e o jogo fica no navegador.
+
+### Quem fez esta versão acontecer
+- Zaro, que se deparou consigo mesmo na sala de espera e achou excessivo.
+`);
+
   // ====================================================================== 0.2.1
 
   versao('0.2.1', '2026-12-16', String.raw`

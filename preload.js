@@ -8,6 +8,10 @@ const ouvir = (canal) => (fn) => {
 };
 
 contextBridge.exposeInMainWorld('ponte', {
+  jogos: {
+    enviar: dados => ipcRenderer.send('jogos:evento',dados),
+    aoComando: ouvir('jogos:comando'),
+  },
   plataforma: process.platform === 'darwin' ? 'mac' : 'windows',
   versao: ipcRenderer.sendSync('app:versao'),
   idioma: ipcRenderer.sendSync('app:idioma'),

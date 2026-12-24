@@ -27,7 +27,7 @@ SAIDA = os.path.join(RAIZ, 'dist')
 
 ARQUITETURAS = {'arm64': 'AppleSilicon', 'x64': 'Intel'}
 IDIOMAS = {'en', 'pt_BR', 'pt', 'Base'}
-ARQUIVOS_DO_APP = ['main.js', 'preload.js', 'atualizador.js']  # + ui/ inteira
+ARQUIVOS_DO_APP = ['main.js', 'preload.js', 'atualizador.js', 'satigames.js']  # + ui/ inteira
 
 LEIA_ME = """SatirIRC {versao} pro Mac ({nome_arq})
 ==============================================
