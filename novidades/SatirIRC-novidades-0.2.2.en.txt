@@ -1,0 +1,2 @@
+- The Windows and Mac app now supports English. Select your language in Settings.
+- Play Chutambô or Chutebolas with your current SatirIRC nickname. Choose "Usar programa" on satirismo.org and confirm in the app to join #satigames.
