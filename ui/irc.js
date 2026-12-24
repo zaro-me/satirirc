@@ -295,6 +295,9 @@
           const url = (m.tags && m.tags['+satirismo.org/som']) || null;
           return this.emitir('som', { de, alvo, arquivo, url, texto: resto.join(' '), tempo, proprio: this.souEu(de), canal: this.ehCanal(limpo) ? limpo : null });
         }
+        else if (cmd === 'SATIGAME' && tipo === 'privmsg' && this.souEu(alvo) && !this.souEu(de)) {
+          return this.emitir('satigame', { de, texto: ctcp[2], tempo });
+        }
         else if (cmd === 'SATIRP2P' && !this.ehCanal(alvo.replace(/^[~&@%+]+/, ''))) {
           // Combinação de transferência direta (ui/p2p.js). Nunca aparece na conversa.
           return this.emitir('p2p', { de, texto: ctcp[2], tempo });

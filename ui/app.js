@@ -1601,7 +1601,12 @@
 
     irc.on('registro', (e) => { if (r.esperandoRegistro) r.esperandoRegistro(e); });
 
+    irc.on('satigame', e => {
+      if (!velho(e.tempo)) jogosWeb()?.receber(e.de, e.texto);
+    });
     irc.on('msg', (m) => {
+      if (m.canal?.toLowerCase() === '#satigames' && !velho(m.tempo) && !irc.souEu(m.de))
+        jogosWeb()?.anuncio(m.de, m.texto);
       if (m.doServidor && /wait .* before you can use \/LIST/i.test(m.texto)) {
         const s = /You have ([\d.]+)s left/i.exec(m.texto);
         esperaLista(r, s ? Math.ceil(Number(s[1])) : 60);
@@ -1666,6 +1671,7 @@
 
     irc.on('entrou', (e) => {
       if (irc.souEu(e.nick)) return;
+      if (e.canal.toLowerCase() === '#satigames') jogosWeb()?.entrou(e.nick);
       const b = buffer(r, e.canal, 'canal');
       linha(b, { tipo: 'entrou', texto: Tx`${e.nick} entrou${r.def.ergo && !e.conta ? Tx(' (sem registro)') : ''}` });
       redesenhar(b);
@@ -3720,6 +3726,8 @@
     const meu = c && c.nicks.get(minusculo(r.irc.nick));
     const souOp = meu && /[~&@%]/.test(meu.prefixos);
     const itens = [
+      ...(jogosWeb() ? [['Desafiar • Chutambô', () => desafiar('chutambo', nick)],
+        ['Desafiar • Chutebolas', () => desafiar('chutebolas', nick)]] : []),
       [Tx('✉ Conversa privada'), () => abrirPv(r, nick)],
       [Tx('🔎 Quem é (whois)'), () => r.irc.whois(nick)],
       ...(FSERV ? [[Tx('📂 FServ (pasta compartilhada)'), () => abrirFserv(r, nick)]] : []),
@@ -4172,7 +4180,30 @@
       motdFserv());
   }
 
+  // Só a janela web do próprio desktop participa. Reutiliza o nick e a fila do IRC.
+  const jogosWeb = () => document.getElementById('satirirc-web') && parent !== window &&
+    parent.S95?.janelas.get('satirirc')?.corpo.querySelector('iframe')?.contentWindow === window
+      ? parent.S95.redeJogos : null;
+  if (document.getElementById('satirirc-web')) window.salaIRC = () => {
+    const r = [...redes.values()].find(r => r.irc?.registrado);
+    if (!r) return null;
+    const irc = r.irc, canal = '#satigames';
+    return {
+      nick: irc.nick,
+      entrar() { if (!acharBuffer(r, canal)?.ativoNoCanal) irc.entrar(canal); },
+      anunciar(texto) { irc.mensagem(canal, texto); },
+      privado(nick, texto) {
+        if (!/^[\p{L}\d_|\\[\]{}^~\x60-]{1,32}$/u.test(nick) || /[\r\n\x00\x01]/.test(texto)) return;
+        irc.enfileirar(() => irc.registrado && irc.enviar('PRIVMSG ' + nick + ' :\x01SATIGAME ' + texto + '\x01'));
+      },
+    };
+  };
+  function desafiar(jogo, nick) {
+    if (!jogosWeb()?.abrir(jogo, nick)) info(alvoAtual(), 'No desktop web use /lfg chutambo ou /desafiar nick chutebolas.');
+  }
   const COMANDOS = {
+    lfg: a => desafiar(a[0] || 'chutambo'),
+    desafiar: a => desafiar(a[1] || 'chutambo', a[0]),
     join: (a) => { const r = redeAtual(); if (!a[0]) return info(alvoAtual(), Tx('Uso: /join #canal')); const c = a[0].startsWith('#') ? a[0] : '#' + a[0]; r.entrarAbrindo.add(minusculo(c)); r.irc.entrar(c, a[1]); },
     part: (a, resto) => { const b = alvoAtual(); const canal = a[0] && a[0].startsWith('#') ? a[0] : b && b.nome; const motivo = a[0] && a[0].startsWith('#') ? a.slice(1).join(' ') : resto; if (!canal || !redeAtual().irc.ehCanal(canal)) return info(b, Tx('Você não está num canal.')); redeAtual().irc.sairCanal(canal, motivo || M.saida()); },
     msg: (a) => { if (a.length < 2) return info(alvoAtual(), Tx('Uso: /msg apelido texto')); const r = redeAtual(); r.irc.mensagem(a[0], a.slice(1).join(' ')); if (!r.irc.ehCanal(a[0])) abrirPv(r, a[0]); },
