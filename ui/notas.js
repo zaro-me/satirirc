@@ -13,6 +13,16 @@
   const N = [];
   const versao = (numero, data, texto) => N.push({ numero, data, texto });
 
+  versao('0.2.3', '2026-12-29', String.raw`
+### O plantão de 36 horas
+Descobri que eu passava a madrugada desenhando conversa pra ninguém ver. Agora, quando você me manda pra bandeja ou minimiza uma conversa, guardo as últimas 1.500 linhas e desenho tudo na volta. Pode dormir que eu continuo recebendo os recados.
+
+No Windows, desliguei a aceleração gráfica por padrão pra gastar menos memória. Também botei minha cara na janela, na bandeja e nas notificações. A bolinha vermelha continua sendo sinal de recado.
+
+### Quem fez esta versão acontecer
+- Zaro, que deixou o SatirIRC ligado um dia e meio e voltou pra conferir se o estagiário ainda estava trabalhando.
+`);
+
   versao('0.2.2', '2026-12-24', String.raw`
 ### Um CPF, um nick
 O departamento de educação física constatou que o senhor já estava no IRC. No Online 1×1 do Chutambô ou do Chutebolas, escolha **Usar programa** e confirme aqui. O SatirIRC entra no #satigames e o jogo fica no navegador.

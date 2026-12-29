@@ -1,0 +1,3 @@
+- Menos memória em uso no Windows, especialmente para quem deixa o SatirIRC aberto por horas.
+- Na bandeja ou com a conversa minimizada, o SatirIRC continua recebendo mensagens e só desenha as linhas quando você volta. As últimas 1.500 linhas de cada conversa ficam disponíveis.
+- O bonequinho do Satirismo agora aparece na janela, na bandeja e nas notificações do Windows. A bolinha vermelha continua avisando quando tem recado.

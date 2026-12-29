@@ -1,0 +1,3 @@
+- SatirIRC uses less memory on Windows, especially during long sessions.
+- When SatirIRC is in the system tray or a chat is minimized, messages keep coming in. SatirIRC waits until you return to draw the chat, keeping the last 1,500 lines of each conversation available.
+- The Satirismo mascot now appears in the window, system tray and Windows notifications. The red dot still lets you know when you have a message.

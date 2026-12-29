@@ -7,6 +7,16 @@
   const N = [];
   const versao = (numero, data, texto) => N.push({ numero, data, texto });
 
+  versao('0.2.3', '2026-12-29', String.raw`
+### The 36-hour shift
+Turns out I was spending all night drawing chats nobody could see. Now when you send me to the system tray or minimize a chat, I keep the last 1,500 lines and draw them when you come back. Get some sleep. I'll keep taking messages.
+
+On Windows, I turned off hardware acceleration by default to save memory. I also put my face on the window, in the system tray and on notifications. The red dot still means you've got a message.
+
+### Who made this release happen
+- Zaro, who left SatirIRC running for a day and a half and came back to see if the intern was still on duty.
+`);
+
   // ====================================================================== 0.2.1
 
   versao('0.2.1', '2026-12-16', String.raw`
