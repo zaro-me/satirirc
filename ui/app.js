@@ -212,8 +212,9 @@
     if (!antigas.length) return;
     antigas.push({ tipo: 'info', texto: Tx`\x0314— até aqui é conversa guardada neste computador —\x0F`, tempo: new Date(), antiga: true });
     b.linhas.unshift(...antigas);
+    if (b.linhas.length > MAX_LINHAS) b.linhas.splice(0, b.linhas.length - MAX_LINHAS);
     const j = janelas.get(b.chave);
-    if (j) { j.mensagens.replaceChildren(...b.linhas.map(desenharLinha)); j.mensagens.scrollTop = j.mensagens.scrollHeight; }
+    if (j) desenharMensagens(j, b);
   }
   const acharBuffer = (r, nome) => buffers.get(chaveDe(r.id, nome));
 
@@ -287,7 +288,9 @@
 
   function posicionar(j) {
     const s = j.sec.style;
+    if (j.estado === 'min') suspenderMensagens(j);
     j.sec.hidden = j.estado === 'min';
+    if (!j.sec.hidden && j.suspensa && !document.hidden) desenharMensagens(j, buffers.get(j.chave));
     j.sec.classList.toggle('maximizada', j.estado === 'max');
     if (j.estado === 'max') { s.left = '0'; s.top = '0'; s.width = '100%'; s.height = '100%'; return; }
     s.left = (j.x * 100) + '%';
@@ -583,6 +586,32 @@
 
   // ---------------------------------------------------------------- linhas
 
+  // Enquanto a conversa não aparece, basta o histórico. Solta os elementos
+  // da tela e guarda a posição de quem estava lendo mensagens antigas.
+  function suspenderMensagens(j) {
+    if (j.suspensa) return;
+    const caixa = j.mensagens;
+    j.rolagem = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 60 ? null : caixa.scrollTop;
+    j.suspensa = true;
+    caixa.replaceChildren();
+  }
+
+  function desenharMensagens(j, b) {
+    if (document.hidden || j.estado === 'min') return suspenderMensagens(j);
+    j.mensagens.replaceChildren(...b.linhas.map(desenharLinha));
+    j.mensagens.scrollTop = j.rolagem ?? j.mensagens.scrollHeight;
+    j.rolagem = null;
+    j.suspensa = false;
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    for (const j of janelas.values()) {
+      if (document.hidden) suspenderMensagens(j);
+      else if (j.suspensa && j.estado !== 'min') desenharMensagens(j, buffers.get(j.chave));
+    }
+    if (!document.hidden && redes.size) desenharNavegacao();
+  });
+
   function linha(destino, dados) {
     const b = destino;
     if (!b) return;
@@ -591,7 +620,9 @@
     if (b.tipo === 'pv' && ['msg', 'acao', 'notice'].includes(item.tipo)) guardarPv(b, item);
     if (b.linhas.length > MAX_LINHAS) b.linhas.splice(0, b.linhas.length - MAX_LINHAS);
     const j = janelas.get(b.chave);
-    if (j) {
+    if (j?.suspensa) {
+      if (item.proprio) j.rolagem = null;
+    } else if (j) {
       const caixa = j.mensagens;
       const noFundo = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 60;
       caixa.append(desenharLinha(item));
@@ -881,8 +912,7 @@
     p.sec.dataset.chave = p.chave;
     p.titulo.textContent = tituloDe(b);
     p.icone.textContent = b.tipo === 'status' ? '🖥' : b.tipo === 'canal' ? '#' : '✉';
-    p.mensagens.replaceChildren(...b.linhas.map(desenharLinha));
-    p.mensagens.scrollTop = p.mensagens.scrollHeight;
+    desenharMensagens(p, b);
     desenharTopico(p);
     desenharNicks(p);
     p.entrada.placeholder = b.tipo === 'status' ? Tx('Status: aqui só vão comandos (/join #canal, /server, /ajuda)') : Tx`Falar em ${b.nome}...`;
@@ -939,6 +969,7 @@
   }
 
   function desenharNavegacao() {
+    if (document.hidden) return;
     const abertas = new Set(visiveis().map((j) => j.chave));
     const focado = focoChave;
     const classes = (b) => [abertas.has(b.chave) && 'visivel', b.chave === focado && 'ativa', b.naoLidas && 'nao-lida', b.mencao && 'com-mencao', !b.ativoNoCanal && 'fora'].filter(Boolean).join(' ');

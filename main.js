@@ -21,6 +21,10 @@ if (process.env.SATIRIRC_DADOS) app.setPath('userData', path.resolve(process.env
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
+// No Windows o compositor acelerado reserva bastante memória mesmo com o IRC
+// parado. SATIRIRC_GPU=1 permite voltar à aceleração em máquinas que precisem.
+if (process.platform === 'win32' && process.env.SATIRIRC_GPU !== '1') app.disableHardwareAcceleration();
+
 const atualizador = require('./atualizador');
 const VERSAO = atualizador.VERSAO;
 ipcMain.on('app:versao', (e) => { e.returnValue = VERSAO; });
@@ -73,6 +77,8 @@ function Tx(s, ...v) {
 global.SatirTx = Tx;
 global.SatirIdiomaAgora = idiomaAgora;
 
+const favicon = path.join(__dirname, 'ui', 'favicon.png');
+
 function criarJanela() {
   janela = new BrowserWindow({
     width: 1180,
@@ -81,7 +87,7 @@ function criarJanela() {
     minHeight: 480,
     title: 'SatirIRC',
     backgroundColor: '#c0c0c0',
-    icon: path.join(__dirname, 'build', 'icon.png'),
+    icon: favicon,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -90,8 +96,9 @@ function criarJanela() {
       sandbox: true,
       spellcheck: false,
       // Nos roteiros de teste a janela pode ficar atrás de outras; sem isso o Chromium
-      // para de desenhar e os testes de arrastar falham à toa.
-      backgroundThrottling: !process.env.SATIRIRC_ROTEIRO,
+      // para de desenhar e os testes de arrastar falham à toa. O teste da bandeja
+      // pode pedir o comportamento normal para receber visibilitychange.
+      backgroundThrottling: !process.env.SATIRIRC_ROTEIRO || process.env.SATIRIRC_TESTE_VISIBILIDADE === '1',
     },
   });
   janela.setMenuBarVisibility(false);
@@ -157,11 +164,13 @@ function mostrarJanela() {
 let bandeja = null;
 let saindoDeVez = false;
 let temRecado = false;
-const imagemBandeja = (recado) => nativeImage.createFromPath(path.join(__dirname, 'ui', 'bandeja', recado ? 'bandeja-msg.png' : 'bandeja.png'));
+let iconeNormal, iconeRecado;
 
 function criarBandeja() {
   if (process.platform === 'darwin' || bandeja) return;
-  bandeja = new Tray(imagemBandeja(false));
+  iconeNormal = nativeImage.createFromPath(favicon);
+  iconeRecado = nativeImage.createFromPath(path.join(__dirname, 'ui', 'bandeja', 'bandeja-msg.png'));
+  bandeja = new Tray(iconeNormal);
   bandeja.setToolTip('SatirIRC');
   bandeja.on('click', mostrarJanela);
   bandeja.on('double-click', mostrarJanela);
@@ -174,15 +183,15 @@ function criarBandeja() {
 
 function marcarRecado(quem) {
   if (!bandeja) return;
+  if (!temRecado) bandeja.setImage(iconeRecado);
   temRecado = true;
-  bandeja.setImage(imagemBandeja(true));
   bandeja.setToolTip(('SatirIRC: ' + quem).slice(0, 120));
 }
 
 function limparRecado() {
   if (!bandeja || !temRecado) return;
   temRecado = false;
-  bandeja.setImage(imagemBandeja(false));
+  bandeja.setImage(iconeNormal);
   bandeja.setToolTip('SatirIRC');
 }
 
@@ -254,6 +263,7 @@ app.whenReady().then(() => {
     montarMenuDoMac();
     app.setAboutPanelOptions({ applicationName: 'SatirIRC', applicationVersion: VERSAO, copyright: Tx('satirismo.org. Sem vírus, por enquanto.') });
   }
+  if (process.platform === 'win32') app.setAppUserModelId('org.satirismo.satirirc');
   criarJanela();
   criarBandeja();
   const jogos = require('./satigames')(dados => mandarPraPagina('jogos:comando',dados), async nick => {
@@ -893,7 +903,7 @@ ipcMain.on('chamar-atencao', (_e, { titulo, corpo }) => {
   if (janela.isVisible()) janela.flashFrame(true);
   marcarRecado(String(titulo));
   if (Notification.isSupported()) {
-    const n = new Notification({ title: String(titulo).slice(0, 80), body: String(corpo).slice(0, 200), silent: true });
+    const n = new Notification({ icon: favicon, title: String(titulo).slice(0, 80), body: String(corpo).slice(0, 200), silent: true });
     n.on('click', mostrarJanela);
     n.show();
   }
