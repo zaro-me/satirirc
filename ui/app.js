@@ -4653,7 +4653,7 @@
         el('img', { src: 'logo.png', class: 'logo-sobre', alt: '' }),
         el('div', {},
           el('p', {}, Tx('Isso aqui é um '), el('b', { text: Tx('chat raiz, de verdade') }), Tx('. Aqui o influencer afoga e a mãe não sabe nadar. Não tem algoritmo pra te alienar, nem curtida pra te dopaminar. Só escolhe um apelido e passa a bola, Romário.')),
-          campoTexto('nick', Tx('Seu apelido:'), '', { maxlength: '32', placeholder: Tx('ex.: FulanoDaSilva'), autofocus: true }),
+          campoTexto('nick', Tx('Seu apelido:'), '', { maxlength: '32', placeholder: Tx('ex.: FãDoZaro'), autofocus: true }),
           el('p', { class: 'dica', text: Tx('Dá pra trocar depois. Não use seu nome de verdade se você tem um chefe, ou uma família.') }),
           el('label', { class: 'campo' }, el('span', { text: 'Idioma / Language:' }),
             el('select', { name: 'idioma', onchange: (e) => trocarIdiomaJa(e.target.value) },

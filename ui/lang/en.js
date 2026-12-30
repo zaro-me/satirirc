@@ -868,7 +868,7 @@ window.SatirEN = {
   "chat raiz, de verdade": "real, old-school chat",
   ". Aqui o influencer afoga e a mãe não sabe nadar. Não tem algoritmo pra te alienar, nem curtida pra te dopaminar. Só escolhe um apelido e passa a bola, Romário.": ". No algorithm to rot your brain, no likes to drip-feed you dopamine, no influencer, no feed, no bots pretending to be people. Just pick a nickname and come in. The water's fine. Mostly.",
   "Seu apelido:": "Your nickname:",
-  "ex.: FulanoDaSilva": "e.g. JohnnyMnemonic",
+  "ex.: FãDoZaro": "e.g. FãDoZaro",
   "Dá pra trocar depois. Não use seu nome de verdade se você tem um chefe, ou uma família.": "You can change it later. Don't use your real name if you have a boss, or a family.",
   " Claro: Windows 95": " Light: Windows 95",
   " Escuro: terminal DOS": " Dark: DOS terminal",
